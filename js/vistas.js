@@ -3,6 +3,8 @@
 
 var actual = "hoy", ultimoDia = hoy(), progSec = "cuerpo", cargada = null;
 var histSel = "todas", ejSel = null, fotos = [], cmpA = null, cmpB = null;
+/* Dia de los habitos y semana de las metas en Hoy (null = hoy); mes y dia elegidos en Constancia. */
+var diaHab = null, semMetas = null, mesSel = null, diaSel = null;
 var TIPOS_FOTO = [["frente", "Frente"], ["perfil", "Perfil"], ["espalda", "Espalda"]];
 var ICONOS_DIARIO = { creatina: "pill", proteina: "beef", sinjugo: "cup-soda", cafe: "coffee", pantalla: "smartphone", agua: "glass-water" };
 
@@ -13,10 +15,10 @@ function acc(titulo, icono, cuerpo, abierto) {
   return "<details class=\"acc\"" + (abierto ? " open" : "") + "><summary>" + ico(icono) + "<span>" + esc(titulo) + "</span>" + ico("chevron-down", "acc-flecha") + "</summary><div class=\"acc-cuerpo\">" + cuerpo + "</div></details>";
 }
 function banda(icono, texto, boton, clase) { return "<div class=\"banda" + (clase ? " " + clase : "") + "\">" + ico(icono) + "<p>" + texto + "</p>" + (boton || "") + "</div>"; }
-function num(valor, etiqueta) { return "<div class=\"num\"><span class=\"num-v\">" + valor + "</span><span class=\"num-e\">" + etiqueta + "</span></div>"; }
+function num(valor, etiqueta) { return "<div class=\"num\"><span class=\"num-v\">" + valor + "</span> <span class=\"num-e\">" + etiqueta + "</span></div>"; }
 function vacia(icono, titulo, texto, boton) { return "<section class=\"caja vacia ancho\">" + ico(icono, "vacia-ico") + "<h2>" + esc(titulo) + "</h2><p>" + texto + "</p>" + (boton || "") + "</section>"; }
-function botonesSesiones() {
-  return "<details class=\"otra\"><summary>Elegir otra sesión</summary><div class=\"otra-lista\">" + PLAN.sesiones.map(function (x) {
+function botonesSesiones(texto) {
+  return "<details class=\"otra\"><summary>" + (texto || "Elegir otra sesión") + "</summary><div class=\"otra-lista\">" + PLAN.sesiones.map(function (x) {
     return "<button class=\"btn btn-sec t-" + x.cal + "\" data-acc=\"abrir\" data-id=\"" + x.id + "\"><i class=\"pt\" aria-hidden=\"true\"></i>" + esc(x.nombre) + "</button>";
   }).join("") + "</div></details>";
 }
@@ -30,9 +32,12 @@ function irA(tab) {
 }
 function render() {
   var s = hoy(), f = faseDe(s);
+  if (s !== ultimoDia) { diaHab = null; semMetas = null; mesSel = null; diaSel = null; }
   ultimoDia = s;
   $("#pill").textContent = f.def ? "Definición " + semanaDef(s) + "/" + PLAN.semanasDefinicion : f.corto;
   var vistas = { hoy: vistaHoy, rutina: vistaRutina, dieta: vistaDieta, progreso: vistaProgreso, guia: vistaGuia };
+  /* Solo la pestana visible tiene contenido: asi no quedan dos controles con el mismo id. */
+  $$(".tab").forEach(function (t) { if (t.id !== "tab-" + actual) t.innerHTML = ""; });
   $("#tab-" + actual).innerHTML = vistas[actual]();
   pintarCuenta();
   cargada = null;
@@ -41,7 +46,7 @@ function render() {
 /* ---------- HOY ---------- */
 function vistaHoy() {
   var s = hoy(), f = faseDe(s), sug = sugerir(s);
-  return avisosHoy(s) + "<div class=\"hoy-grid\"><div class=\"col-a\">" + heroHoy(s, sug) + barraSemana(s, sug) + metasSemana(s) + "</div><div class=\"col-b\">" + paraHoy(s, f) + habitosHoy(s) + "</div>" + faseCaja(s, f) + "</div>";
+  return avisosHoy(s) + pendientesHoy(s, sug) + "<div class=\"hoy-grid\"><div class=\"col-a\">" + heroHoy(s, sug) + barraSemana(s, sug) + metasSemana(s, semMetas) + "</div><div class=\"col-b\">" + paraHoy(s, f) + habitosCaja(diaHab || s) + "</div>" + faseCaja(s, f) + "</div>";
 }
 /* Evita que la letra final de un nombre quede sola en otra linea ("Torso" / "A"). */
 function titulo(t) { return esc(t).replace(/ (\S{1,2})$/, "\u00a0$1"); }
@@ -52,29 +57,56 @@ function avisosHoy(s) {
   if (!nube.user && datos.registros.length && (!ult || diasEntre(ult, s) >= 14)) h += banda("download", "Hace " + (ult ? diasEntre(ult, s) + " días" : "rato") + " que no guardas una copia de tus datos.", "<button class=\"btn btn-sec mini\" data-acc=\"exportar\">Descargar copia</button>");
   return h;
 }
+/* Lo anotado en sesiones sin tocar Guardar (menos lo que ya muestra el inicio). */
+function pendientesHoy(s, sug) {
+  var enHero = {};
+  if (sug.hechaHoy) enHero[s + "_" + sug.hechaHoy] = 1; else if (sug.siguiente) enHero[s + "_" + sug.siguiente] = 1;
+  var bs = borradoresUtiles().filter(function (b) { return !enHero[b.fecha + "_" + b.id]; });
+  if (!bs.length) return "";
+  return "<section class=\"caja pendiente\" aria-labelledby=\"pend-t\"><div class=\"caja-cab\"><h2 id=\"pend-t\">" + ico("pencil") + "Sin guardar</h2><span class=\"cuenta\">" + bs.length + "</span></div>" +
+    "<p class=\"nota\">Lo anotaste pero no tocaste Guardar, así que todavía no cuenta en tu semana.</p>" + bs.map(function (b) {
+      var x = sesion(b.id), n = seriesDe(b.ej), f = b.fechaSesion || b.fecha, k = b.fecha + "_" + b.id;
+      return "<div class=\"bor-fila t-" + x.cal + "\"><i class=\"pt\" aria-hidden=\"true\"></i><div class=\"bor-txt\"><b>" + esc(x.nombre) + "</b><span>" + (f === s ? "Hoy" : fechaLarga(f)) + ", " + n + (n === 1 ? " serie" : " series") + (b.orig ? ". Cambios a una sesión ya guardada" : "") + "</span></div>" +
+        "<div class=\"bor-acc\"><button class=\"btn btn-sec mini\" data-acc=\"abrir\" data-id=\"" + b.id + "\" data-f=\"" + b.fecha + "\">" + ico("pencil") + "Continuar</button>" +
+        "<button class=\"btn btn-tipo mini\" data-acc=\"guardar-borrador\" data-k=\"" + esc(k) + "\">" + ico("check") + "Guardar</button>" +
+        "<button class=\"ico-btn\" data-acc=\"descartar\" data-k=\"" + esc(k) + "\" aria-label=\"Descartar " + esc(x.nombre) + " sin guardar\">" + ico("trash-2") + "</button></div></div>";
+    }).join("") + "</section>";
+}
 function heroHoy(s, sug) {
   var cab = "<p class=\"hero-fecha\">" + fechaLarga(s) + "</p>";
-  if (sug.descanso) {
-    return "<section class=\"hero t-neutro\" aria-labelledby=\"hero-t\">" + cab + "<h1 id=\"hero-t\" class=\"hero-titulo\">Descanso</h1><p class=\"hero-sub\">Esta semana hiciste " + Object.keys(sug.hechas).length + " de 6 sesiones. Prepara la comida de la semana y mañana, antes de desayunar, mide tu cintura.</p>" + botonesSesiones() + "</section>";
-  }
   if (sug.hechaHoy) {
-    var x = sesion(sug.hechaHoy), sig = sug.siguiente ? sesion(sug.siguiente) : null, reg = registroDe(s, x.id), series = 0;
-    if (reg) Object.keys(reg.ej || {}).forEach(function (k) { series += reg.ej[k].length; });
+    var x = sesion(sug.hechaHoy), sig = sug.siguiente ? sesion(sug.siguiente) : null, reg = registroDe(s, x.id), series = reg ? seriesDe(reg.ej) : 0;
+    var cambios = borradorUtil(borradorDe(s, x.id)), manana = sumarDias(s, 1);
+    var txtSig = sig ? (diaSemana(manana) === 6 ? "Mañana, domingo, puedes recuperar " + esc(sig.nombre) + " si quieres." : "Mañana toca " + esc(sig.nombre) + ".")
+      : sug.domingo ? "Mañana empieza otra semana con " + esc(sesion(ORDEN[0]).nombre) + "." : "Mañana descansas.";
     return "<section class=\"hero t-" + x.cal + " guardada\" aria-labelledby=\"hero-t\">" + cab + "<p class=\"hero-pre\">" + ico("check") + "Sesión guardada</p><h1 id=\"hero-t\" class=\"hero-titulo\">" + titulo(x.nombre) + "</h1>" +
-      "<p class=\"hero-sub\">" + series + (series === 1 ? " serie anotada. " : " series anotadas. ") + (sig ? "Mañana toca " + esc(sig.nombre) + "." : "Mañana descansas.") + "</p>" +
+      "<p class=\"hero-sub\">" + series + (series === 1 ? " serie anotada. " : " series anotadas. ") + txtSig + "</p>" +
       (reg && reg.nota ? "<blockquote class=\"hero-nota-dia\"><span class=\"sr\">Tu nota: </span>" + esc(reg.nota) + "</blockquote>" : "") +
-      "<div class=\"hero-acc\"><button class=\"btn btn-sec\" data-acc=\"abrir\" data-id=\"" + x.id + "\" data-f=\"" + s + "\">" + ico("rotate-ccw") + "Ver o corregir</button></div>" + botonesSesiones() + "</section>";
+      (cambios ? "<p class=\"hero-nota\">" + ico("pencil") + "<span>Tienes cambios sin guardar en esta sesión.</span></p>" : "") +
+      "<div class=\"hero-acc\"><button class=\"btn btn-sec\" data-acc=\"abrir\" data-id=\"" + x.id + "\" data-f=\"" + s + "\">" + ico(cambios ? "pencil" : "rotate-ccw") + (cambios ? "Seguir corrigiendo" : "Ver o corregir") + "</button></div>" + botonesSesiones() + "</section>";
+  }
+  if (sug.descanso) {
+    var n = Object.keys(sug.hechas).length;
+    return "<section class=\"hero t-neutro\" aria-labelledby=\"hero-t\">" + cab + "<p class=\"hero-pre\">Domingo</p><h1 id=\"hero-t\" class=\"hero-titulo\">Descanso</h1><p class=\"hero-sub\">" +
+      (n >= 6 ? "Hiciste las 6 sesiones de la semana. " : "Esta semana hiciste " + n + " de 6 sesiones. ") + "Prepara la comida de la semana y mañana, antes de desayunar, mide tu cintura.</p>" + botonesSesiones("Entrenar igual hoy") + "</section>";
   }
   if (!sug.siguiente) {
     return "<section class=\"hero t-hecho\" aria-labelledby=\"hero-t\">" + cab + "<p class=\"hero-pre\">" + ico("trophy") + "6 de 6</p><h1 id=\"hero-t\" class=\"hero-titulo\">Semana completa</h1><p class=\"hero-sub\">Hiciste todas las sesiones. Descansa y come bien.</p>" + botonesSesiones() + "</section>";
   }
   var t = sesion(sug.siguiente), nEj = t.ej.filter(function (e) { return !e.opc; }).length;
+  var bor = borradorDe(s, t.id), nb = borradorUtil(bor) ? seriesDe(bor.ej) : -1, nota = "";
+  if (sug.domingo) {
+    nota = "<p class=\"hero-nota\">" + ico("calendar-days") + "<span>" + (sug.faltas ? "Faltaste " + sug.faltas + (sug.faltas === 1 ? " día" : " días") + " esta semana. Si te sientes bien, hoy puedes recuperar esta sesión; si no, descansa: el lunes empieza otra semana."
+      : "Ya entrenaste 6 días: lo ideal es descansar. Si igual quieres, te quedó pendiente esta.") + "</span></p>";
+  } else if (ORDEN[diaSemana(s)] !== t.id && t.dia < diaSemana(s)) {
+    nota = "<p class=\"hero-nota\">" + ico("rotate-ccw") + "<span>Te toca esta porque quedó pendiente del " + DIAS[t.dia].toLowerCase() + ". Las demás se corren un día" + (sug.usaDomingo ? " y la última queda para el domingo." : ".") + "</span></p>";
+  }
   return "<section class=\"hero t-" + t.cal + "\" aria-labelledby=\"hero-t\">" + cab +
-    "<p class=\"hero-pre\">Hoy toca</p><h1 id=\"hero-t\" class=\"hero-titulo\">" + titulo(t.nombre) + "</h1>" +
-    "<p class=\"hero-sub\">" + esc(t.foco) + ". " + nEj + " ejercicios, unos " + t.min + " minutos.</p>" +
-    (diaSemana(s) < 6 && ORDEN[diaSemana(s)] !== t.id && t.dia < diaSemana(s) ? "<p class=\"hero-nota\">" + ico("rotate-ccw") + "<span>Te toca esta porque quedó pendiente del " + DIAS[t.dia].toLowerCase() + ". Las demás se corren un día.</span></p>" : "") +
-    "<div class=\"hero-acc\"><button class=\"btn btn-tipo grande\" data-acc=\"abrir\" data-id=\"" + t.id + "\">" + ico("play") + "Empezar sesión</button></div>" +
-    (sug.salta.length ? "<p class=\"hero-nota\">" + ico("info") + "<span>Esta semana ya no alcanza para todo: se salta " + sug.salta.map(function (x) { return esc(sesion(x).nombre); }).join(" y ") + ". Pierna y torso nunca se saltan.</span></p>" : "") +
+    "<p class=\"hero-pre\">" + (sug.domingo ? "Domingo para recuperar" : "Hoy toca") + "</p><h1 id=\"hero-t\" class=\"hero-titulo\">" + titulo(t.nombre) + "</h1>" +
+    "<p class=\"hero-sub\">" + esc(t.foco) + ". " + nEj + " ejercicios, unos " + t.min + " minutos.</p>" + nota +
+    "<div class=\"hero-acc\"><button class=\"btn btn-tipo grande\" data-acc=\"abrir\" data-id=\"" + t.id + "\">" + ico(nb >= 0 ? "pencil" : "play") + (nb >= 0 ? "Continuar sesión" : sug.domingo ? "Recuperar hoy" : "Empezar sesión") + "</button></div>" +
+    (nb >= 0 ? "<p class=\"hero-nota\">" + ico("pencil") + "<span>Llevas " + nb + (nb === 1 ? " serie anotada" : " series anotadas") + " sin guardar. Sigue donde te quedaste.</span></p>" : "") +
+    (sug.salta.length && !sug.domingo ? "<p class=\"hero-nota\">" + ico("info") + "<span>Esta semana ya no alcanza para todo: se salta " + sug.salta.map(function (x) { return esc(sesion(x).nombre); }).join(" y ") + ". Pierna y torso nunca se saltan.</span></p>" : "") +
     botonesSesiones() + "</section>";
 }
 /* La semana como una barra con 6 discos: cada sesion hecha "carga" su disco. */
@@ -91,7 +123,9 @@ function barraSemana(s, sug) {
     return "<li class=\"disco-col t-" + x.cal + " " + est + (cargada === id ? " carga" : "") + "\"><span class=\"disco\" aria-hidden=\"true\">" + (est === "hecha" ? ico("check") : "") + "</span>" +
       "<span class=\"disco-dia\" aria-hidden=\"true\">" + dia + "</span><span class=\"disco-nom\" aria-hidden=\"true\">" + esc(x.corto) + "</span><span class=\"sr\">" + esc(x.nombre) + ": " + txt + ".</span></li>";
   }).join("");
-  return "<section class=\"barra-sem\" aria-labelledby=\"barra-t\"><div class=\"barra-cab\"><h2 id=\"barra-t\">Tu semana</h2><p><b>" + n + "</b> de 6 sesiones</p></div><ol class=\"barra\">" + discos + "</ol></section>";
+  var mes = resumenRango(mesDe(s) + "-01", s);
+  return "<section class=\"barra-sem\" aria-labelledby=\"barra-t\"><div class=\"barra-cab\"><h2 id=\"barra-t\">Tu semana</h2><p><b>" + n + "</b> de 6 sesiones</p></div><ol class=\"barra\">" + discos + "</ol>" +
+    "<div class=\"barra-pie\"><p>" + ico("calendar-days") + "<span><b>" + mes.dias + "</b> " + (mes.dias === 1 ? "día" : "días") + " de gym en " + MESES_LARGO[aFecha(s).getMonth()] + "</span></p><button class=\"btn-texto\" data-acc=\"ver-mes\">Ver el mes" + ico("chevron-right") + "</button></div></section>";
 }
 function paraHoy(s, f) {
   var esp = diaEspecial(s), normal = f.kcalTexto && !esp, ya = null;
@@ -103,22 +137,38 @@ function paraHoy(s, f) {
     "<div class=\"peso-hoy\"><label for=\"peso-hoy\">" + ico("scale") + "Peso de hoy</label><div class=\"fila\"><input id=\"peso-hoy\" type=\"number\" inputmode=\"decimal\" step=\"0.1\" min=\"30\" max=\"200\" placeholder=\"kg\" value=\"" + v(ya && ya.kg) + "\"><button class=\"btn btn-sec\" data-acc=\"guardar-peso\">Guardar</button></div>" +
     "<p class=\"nota\">" + (pr ? "Promedio de esta semana: <b>" + fmt(pr.prom, 1) + " kg</b>, con " + pr.n + " pesaje" + (pr.n > 1 ? "s" : "") + ". " : "") + "Pésate en el gym, al llegar y antes de entrenar.</p></div></section>";
 }
-function habitosHoy(s) {
-  var dd = datos.diario[s] || {}, hechos = PLAN.diario.filter(function (it) { return dd[it.id]; }).length;
-  return "<section class=\"caja habitos\"><div class=\"caja-cab\"><h2>Hábitos de hoy</h2><span class=\"cuenta\">" + hechos + " de " + PLAN.diario.length + "</span></div><div class=\"chips\">" +
-    PLAN.diario.map(function (it) {
-      return "<button class=\"chip\" type=\"button\" data-diario=\"" + it.id + "\" aria-pressed=\"" + (dd[it.id] ? "true" : "false") + "\">" + ico(ICONOS_DIARIO[it.id] || "check") + "<span>" + esc(it.txt) + "</span>" + ico("check", "chip-ok") + "</button>";
-    }).join("") + "</div>" +
-    "<div class=\"sueno\"><label for=\"sueno\">" + ico("moon") + "¿Cómo te levantaste hoy?</label><div class=\"sueno-fila\"><input id=\"sueno\" type=\"range\" min=\"1\" max=\"10\" step=\"1\" value=\"" + (dd.sueno || 5) + "\" data-sueno><output id=\"sueno-val\" for=\"sueno\">" + (dd.sueno ? dd.sueno + "/10" : "Sin marcar") + "</output></div></div></section>";
+function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
+function relDia(f, s) { return f === s ? "hoy" : f === sumarDias(s, -1) ? "ayer" : null; }
+function diaCorto(f) { return DCORTO[diaSemana(f)].toLowerCase() + " " + bonita(f); }
+/* Flechas para moverse entre dias o semanas. */
+function paso(acc, texto, ant, sig, sinSig) {
+  return "<div class=\"paso\"><button class=\"ico-btn\" type=\"button\" data-acc=\"" + acc + "\" data-d=\"-1\" aria-label=\"" + ant + "\">" + ico("chevron-left") + "</button>" +
+    "<span class=\"paso-txt\" aria-live=\"polite\">" + texto + "</span>" +
+    "<button class=\"ico-btn\" type=\"button\" data-acc=\"" + acc + "\" data-d=\"1\" aria-label=\"" + sig + "\"" + (sinSig ? " disabled" : "") + ">" + ico("chevron-right") + "</button></div>";
 }
-function metasSemana(s) {
-  var lunes = lunesDe(s), c = contarSemana(lunes), man = datos.semanal[lunes] || {};
-  return "<section class=\"caja metas-caja\"><h2>Metas de la semana</h2><ul class=\"metas\">" + PLAN.metasSemana.map(function (m) {
+/* Habitos de un dia: hoy por defecto; con las flechas se corrigen dias anteriores. */
+function habitosCaja(f) {
+  var s = hoy(), rel = relDia(f, s), dd = datos.diario[f] || {}, hechos = PLAN.diario.filter(function (it) { return dd[it.id]; }).length;
+  return "<section class=\"caja habitos\"><div class=\"caja-cab\"><h2>Hábitos " + (rel ? "de " + rel : "del " + diaCorto(f)) + "</h2><span class=\"cuenta\">" + hechos + " de " + PLAN.diario.length + "</span></div>" +
+    paso("hab-dia", rel ? cap(rel) + ", " + diaCorto(f) : cap(fechaLarga(f).toLowerCase()), "Día anterior", "Día siguiente", f >= s) +
+    habitosBloque(f, rel) + (f !== s ? "<button class=\"btn-texto\" data-acc=\"hab-hoy\">Volver a hoy</button>" : "") + "</section>";
+}
+function habitosBloque(f, rel) {
+  var dd = datos.diario[f] || {}, idS = "sueno-" + f;
+  return "<div class=\"chips\">" + PLAN.diario.map(function (it) {
+    return "<button class=\"chip\" type=\"button\" data-diario=\"" + it.id + "\" data-f=\"" + f + "\" aria-pressed=\"" + (dd[it.id] ? "true" : "false") + "\">" + ico(ICONOS_DIARIO[it.id] || "check") + "<span>" + esc(it.txt) + "</span>" + ico("check", "chip-ok") + "</button>";
+  }).join("") + "</div>" +
+    "<div class=\"sueno\"><label for=\"" + idS + "\">" + ico("moon") + "¿Cómo te levantaste " + (rel || "ese día") + "?</label><div class=\"sueno-fila\"><input id=\"" + idS + "\" type=\"range\" min=\"1\" max=\"10\" step=\"1\" value=\"" + (dd.sueno || 5) + "\" data-sueno data-f=\"" + f + "\"><output for=\"" + idS + "\">" + (dd.sueno ? dd.sueno + "/10" : "Sin marcar") + "</output></div></div>";
+}
+function metasSemana(s, lunes) {
+  var actualL = lunesDe(s), l = lunes || actualL, c = contarSemana(l), man = datos.semanal[l] || {};
+  var txt = (l === actualL ? "Esta semana" : l === sumarDias(actualL, -7) ? "Semana pasada" : "Semana") + ", " + bonita(l) + " al " + bonita(sumarDias(l, 6));
+  return "<section class=\"caja metas-caja\"><h2>Metas de la semana</h2>" + paso("sem-metas", txt, "Semana anterior", "Semana siguiente", l >= actualL) + "<ul class=\"metas\">" + PLAN.metasSemana.map(function (m) {
     if (m.auto) {
       var val = c[m.auto], ok = val >= m.min;
       return "<li class=\"meta" + (ok ? " ok" : "") + "\"><span class=\"meta-ico\">" + ico("check") + "</span><span class=\"meta-txt\">" + esc(m.txt) + "</span><span class=\"meta-n\">" + val + "/" + m.min + "</span><span class=\"meta-barra\" aria-hidden=\"true\"><i style=\"width:" + Math.min(100, val / m.min * 100).toFixed(0) + "%\"></i></span></li>";
     }
-    return "<li class=\"meta" + (man[m.id] ? " ok" : "") + "\"><button class=\"meta-btn\" type=\"button\" data-semanal=\"" + m.id + "\" aria-pressed=\"" + (man[m.id] ? "true" : "false") + "\"><span class=\"meta-ico\">" + ico("check") + "</span><span class=\"meta-txt\">" + esc(m.txt) + "</span><span class=\"meta-n\">" + (man[m.id] ? "Hecho" : "Marcar") + "</span></button></li>";
+    return "<li class=\"meta" + (man[m.id] ? " ok" : "") + "\"><button class=\"meta-btn\" type=\"button\" data-semanal=\"" + m.id + "\" data-l=\"" + l + "\" aria-pressed=\"" + (man[m.id] ? "true" : "false") + "\"><span class=\"meta-ico\">" + ico("check") + "</span><span class=\"meta-txt\">" + esc(m.txt) + "</span><span class=\"meta-n\">" + (man[m.id] ? "Hecho" : "Marcar") + "</span></button></li>";
   }).join("") + "</ul></section>";
 }
 function faseCaja(s, f) {
@@ -128,7 +178,7 @@ function faseCaja(s, f) {
 /* ---------- RUTINA ---------- */
 function vistaRutina() {
   var sug = sugerir(hoy());
-  var h = "<header class=\"vista-cab\"><h1>Rutina</h1><p>Seis días, de lunes a sábado. Cada músculo dos veces por semana y más series para tus puntos débiles: gemelos, hombro posterior, brazos y antebrazo.</p></header><ul class=\"ses-lista\">";
+  var h = "<header class=\"vista-cab\"><h1>Rutina</h1><p>Seis días, de lunes a sábado. Cada músculo dos veces por semana y más series para tus puntos débiles: gemelos, hombro posterior, brazos y antebrazo. El domingo descansas; si faltaste algún día de la semana, el domingo puedes recuperarlo.</p></header><ul class=\"ses-lista\">";
   h += PLAN.sesiones.map(function (x) {
     var hecha = sug.hechas[x.id], nEj = x.ej.filter(function (e) { return !e.opc; }).length;
     return "<li><button class=\"ses t-" + x.cal + (hecha ? " hecha" : "") + "\" data-acc=\"abrir\" data-id=\"" + x.id + "\"><span class=\"ses-dia\">" + DIAS[x.dia] + "</span><span class=\"ses-nom\">" + titulo(x.nombre) + "</span>" +
@@ -284,16 +334,118 @@ function secFuerza() {
     "<p class=\"nota\">El 1RM estimado sale de tu mejor serie (peso por repeticiones) y sirve para comparar sesiones aunque cambies las reps. Tu mejor marca fue el " + bonita(mejor.fecha) + ".</p></section>" +
     "<section class=\"caja ancho\"><h2>Récords</h2><div class=\"scroll\"><table class=\"tabla\"><thead><tr><th scope=\"col\">Ejercicio</th><th scope=\"col\" class=\"n\">1RM est.</th><th scope=\"col\" class=\"n\">Máx. kg</th><th scope=\"col\" class=\"n\">Fecha</th></tr></thead><tbody>" + filas + "</tbody></table></div></section>";
 }
+/* ---------- Constancia: el mes, cada dia, graficas y tablas ---------- */
+var TIPOS = [["pierna", "Pierna"], ["torso", "Torso"], ["brazos", "Hombros y brazos"]];
+function mesMinimo() { return mesDe(inicioDatos()); }
 function secConstancia() {
-  var l = lunesDe(hoy()), inicio = PLAN.fases[0].desde, filas = "";
-  for (var i = 0; i < 10; i++) {
-    var lu = sumarDias(l, -7 * i); if (sumarDias(lu, 6) < inicio) break;
-    var c = contarSemana(lu), su = [];
-    for (var k = 0; k < 7; k++) { var d = datos.diario[sumarDias(lu, k)]; if (d && d.sueno) su.push(d.sueno); }
-    filas += "<tr><td>" + bonita(lu) + "</td><td class=\"n\">" + c.sesiones + "/6</td><td class=\"n\">" + c.proteina + "/7</td><td class=\"n\">" + c.creatina + "/7</td><td class=\"n\">" + c.pantalla + "/7</td><td class=\"n\">" + (su.length ? fmt(su.reduce(function (a, b) { return a + b; }, 0) / su.length, 1) : "–") + "</td></tr>";
+  var s = hoy();
+  if (!mesSel || mesSel > mesDe(s)) mesSel = mesDe(s);
+  if (mesSel < mesMinimo()) mesSel = mesMinimo();
+  if (!diaSel || diaSel > s) diaSel = s;
+  return mesCaja(s) + diaCaja(diaSel, s) + graficaSemanas(s) + graficaMeses(s) + habitosMes(s) + tablaSemanas(s) + historial();
+}
+/* Calendario del mes: cada dia de gym con el color de su sesion. */
+function mesCaja(s) {
+  var ym = mesSel, dias = diasDelMes(ym), ini = dias[0], fin = dias[dias.length - 1], esActual = ym === mesDe(s), hasta = esActual ? s : fin;
+  var r = resumenRango(ini, fin), pos = diasPosibles(ini > inicioDatos() ? ini : inicioDatos(), hasta), ymA = sumarMeses(ym, -1), dA = diasDelMes(ymA), rA = resumenRango(dA[0], dA[dA.length - 1]);
+  var h = "<section class=\"caja mes-caja\"><div class=\"mes-cab\"><button class=\"ico-btn\" type=\"button\" data-acc=\"mes\" data-d=\"-1\" aria-label=\"Mes anterior\"" + (ym <= mesMinimo() ? " disabled" : "") + ">" + ico("chevron-left") + "</button>" +
+    "<h2 aria-live=\"polite\">" + cap(nombreMes(ym)) + "</h2><button class=\"ico-btn\" type=\"button\" data-acc=\"mes\" data-d=\"1\" aria-label=\"Mes siguiente\"" + (esActual ? " disabled" : "") + ">" + ico("chevron-right") + "</button></div>";
+  h += "<div class=\"nums mes-nums\">" + num(r.dias, (r.dias === 1 ? "día" : "días") + " de gym, de " + pos + " posibles" + (esActual ? " hasta hoy" : "")) + num(r.series, "series anotadas") + num(rA.dias, (rA.dias === 1 ? "día" : "días") + " en " + MESES_LARGO[+ymA.slice(5) - 1]) + "</div>";
+  h += "<div class=\"cal-sem\" aria-hidden=\"true\">" + ["L", "M", "X", "J", "V", "S", "D"].map(function (d) { return "<span>" + d + "</span>"; }).join("") + "</div><div class=\"cal\">";
+  for (var i = 0; i < diaSemana(ini); i++) h += "<span aria-hidden=\"true\"></span>";
+  dias.forEach(function (f) {
+    var ses = r.porDia[f] || [], fut = f > s, dd = datos.diario[f] || {}, nh = PLAN.diario.filter(function (it) { return dd[it.id]; }).length, dom = diaSemana(f) === 6;
+    var que = ses.length ? ses.map(function (id) { return sesion(id) ? sesion(id).nombre : id; }).join(" y ") : fut ? "todavía no llega" : dom ? "descanso" : "sin gym";
+    var etq = fechaLarga(f) + ": " + que + (nh ? ", " + nh + " de " + PLAN.diario.length + " hábitos" : "");
+    h += "<button type=\"button\" class=\"cal-dia" + (ses.length ? " entreno t-" + tipoDe(ses[0]) : "") + (f === s ? " hoy" : "") + (dom ? " dom" : "") + "\" data-acc=\"dia-sel\" data-f=\"" + f + "\" aria-pressed=\"" + (f === diaSel) + "\" aria-label=\"" + esc(etq) + "\"" + (fut ? " disabled" : "") + ">" +
+      "<span class=\"cal-n\">" + aFecha(f).getDate() + "</span>" + (ses.length > 1 ? "<span class=\"cal-x\">×" + ses.length + "</span>" : "") +
+      (nh && !fut ? "<span class=\"cal-hab\" style=\"--h:" + (nh / PLAN.diario.length).toFixed(2) + "\"></span>" : "") + "</button>";
+  });
+  h += "</div><div class=\"g-ley cal-ley\">" + TIPOS.map(function (t) { return "<span class=\"t-" + t[0] + "\"><i class=\"pt\" aria-hidden=\"true\"></i>" + t[1] + "</span>"; }).join("") + "<span><i class=\"cal-ley-hab\" aria-hidden=\"true\"></i>Hábitos marcados</span></div>";
+  return h + "<p class=\"nota\">Toca un día para ver qué hiciste y corregirlo: sesiones, hábitos y peso.</p></section>";
+}
+/* Detalle de un dia: lo que se entreno, habitos y peso, todo editable. */
+function diaCaja(f, s) {
+  var regs = datos.registros.filter(function (r) { return r.fecha === f; }), rel = relDia(f, s), p = null;
+  datos.pesos.forEach(function (x) { if (x.fecha === f) p = x; });
+  var h = "<section class=\"caja dia-caja\" id=\"dia-caja\"><div class=\"caja-cab\"><h2>" + fechaLarga(f) + "</h2>" + (rel ? "<span class=\"etq\">" + cap(rel) + "</span>" : "") + "</div>";
+  h += "<h3>" + ico("dumbbell") + "Entrenamiento</h3>" + (regs.length ? regs.map(function (r) {
+    var x = sesion(r.sesion) || { nombre: r.sesion, cal: "neutro" }, n = seriesDe(r.ej);
+    return "<div class=\"dia-ses t-" + x.cal + "\"><i class=\"pt\" aria-hidden=\"true\"></i><div><b>" + esc(x.nombre) + "</b><span class=\"nota\">" + n + (n === 1 ? " serie" : " series") + (r.nota ? ". " + esc(r.nota) : "") + "</span></div>" +
+      "<button class=\"btn btn-sec mini\" data-acc=\"abrir\" data-id=\"" + r.sesion + "\" data-f=\"" + r.fecha + "\">" + ico("rotate-ccw") + "Ver o corregir</button></div>";
+  }).join("") : "<p class=\"vacio\">" + (diaSemana(f) === 6 ? "Domingo sin sesión guardada." : "No hay sesión guardada este día.") + "</p>");
+  borradoresUtiles().filter(function (b) { return b.fecha === f; }).forEach(function (b) {
+    h += "<p class=\"hero-nota\">" + ico("pencil") + "<span>" + esc(sesion(b.id).nombre) + " tiene " + seriesDe(b.ej) + " series sin guardar.</span></p>";
+  });
+  h += "<details class=\"otra\"><summary>" + ico("plus") + "Anotar una sesión de este día</summary><div class=\"otra-lista\">" + PLAN.sesiones.map(function (x) {
+    return "<button class=\"btn btn-sec t-" + x.cal + "\" data-acc=\"abrir\" data-id=\"" + x.id + "\" data-f=\"" + f + "\"><i class=\"pt\" aria-hidden=\"true\"></i>" + esc(x.nombre) + "</button>";
+  }).join("") + "</div></details>";
+  h += "<h3>" + ico("check") + "Hábitos</h3>" + habitosBloque(f, rel);
+  h += "<div class=\"peso-hoy\"><label for=\"peso-dia\">" + ico("scale") + "Peso de " + (rel || "ese día") + "</label><div class=\"fila\"><input id=\"peso-dia\" type=\"number\" inputmode=\"decimal\" step=\"0.1\" min=\"30\" max=\"200\" placeholder=\"kg\" value=\"" + v(p && p.kg) + "\"><button class=\"btn btn-sec\" data-acc=\"guardar-peso-dia\" data-f=\"" + f + "\">Guardar</button></div></div>";
+  return h + "</section>";
+}
+/* Barras apiladas por tipo de dia: pierna abajo, luego torso y hombros y brazos.
+   El total va sobre cada barra; el detalle sale al tocarla o enfocarla. */
+function barras(items, o) {
+  var alto = function (x) { return (Math.min(x, o.max) / o.max * 100).toFixed(2) + "%"; };
+  var cols = items.map(function (it, i) {
+    var partes = TIPOS.map(function (t) { return it.tipos[t[0]] ? "<i class=\"t-" + t[0] + "\" style=\"flex-grow:" + it.tipos[t[0]] + "\"></i>" : ""; }).join("");
+    var detalle = TIPOS.filter(function (t) { return it.tipos[t[0]]; }).map(function (t) { return t[1].toLowerCase() + " " + it.tipos[t[0]]; }).join(", ");
+    var tip = it.nombre + ": " + it.total + (it.total === 1 ? " día" : " días") + (detalle ? " (" + detalle + ")" : "");
+    var k = Math.max(1, Math.floor(items.length / 3)), lado = i < k ? " izq" : i >= items.length - k ? " der" : "";
+    return "<div class=\"b-col" + (it.actual ? " actual" : "") + lado + "\" tabindex=\"0\" role=\"img\" aria-label=\"" + esc(tip) + "\" data-tip=\"" + esc(tip) + "\">" +
+      "<span class=\"b-val\">" + it.total + "</span><span class=\"b-pila\" style=\"height:" + alto(it.total) + "\">" + partes + "</span><span class=\"b-x\">" + esc(it.etiqueta) + "</span></div>";
+  }).join("");
+  return "<figure class=\"barras" + (items.length > 7 ? " densa" : "") + "\"><figcaption class=\"sr\">" + esc(o.titulo) + "</figcaption><div class=\"b-caja\"><div class=\"b-ejey\" aria-hidden=\"true\">" +
+    o.marcas.map(function (m) { return "<span style=\"bottom:" + alto(m) + "\">" + m + "</span>"; }).join("") + "</div><div class=\"b-plot\">" +
+    o.marcas.map(function (m) { return "<i class=\"b-rej\" style=\"bottom:" + alto(m) + "\"></i>"; }).join("") + "<div class=\"b-cols\">" + cols + "</div></div></div>" +
+    "<div class=\"g-ley\">" + TIPOS.map(function (t) { return "<span class=\"t-" + t[0] + "\"><i class=\"pt\" aria-hidden=\"true\"></i>" + t[1] + "</span>"; }).join("") + "</div></figure>";
+}
+/* Desde cuando hay datos: el inicio del plan o la primera sesion guardada, lo que sea antes. */
+function inicioDatos() { var f = PLAN.fases[0].desde; return datos.registros.length && datos.registros[0].fecha < f ? datos.registros[0].fecha : f; }
+function lunesMinimo() { return lunesDe(inicioDatos()); }
+function graficaSemanas(s) {
+  var l = lunesDe(s), min = lunesMinimo(), items = [], suma = 0, n = 0;
+  for (var i = 11; i >= 0; i--) {
+    var lu = sumarDias(l, -7 * i); if (lu < min) continue;
+    var r = resumenRango(lu, sumarDias(lu, 6));
+    items.push({ nombre: "Semana del " + bonita(lu), etiqueta: bonita(lu), total: r.dias, tipos: r.tipos, actual: i === 0 });
+    if (i > 0) { suma += r.dias; n++; }
   }
-  var h = "<section class=\"caja ancho\"><h2>Constancia por semana</h2><div class=\"scroll\"><table class=\"tabla\"><thead><tr><th scope=\"col\">Semana del</th><th scope=\"col\" class=\"n\">Gym</th><th scope=\"col\" class=\"n\">Proteína</th><th scope=\"col\" class=\"n\">Creatina</th><th scope=\"col\" class=\"n\">Pantalla</th><th scope=\"col\" class=\"n\">Sueño</th></tr></thead><tbody>" + filas + "</tbody></table></div><p class=\"nota\">Sale de lo que marcas en Hoy. El sueño es el promedio de cómo te levantaste, del 1 al 10.</p></section>";
-  return h + historial();
+  return "<section class=\"caja\"><h2>Días por semana</h2><p class=\"nota\">La meta es 4 días o más; lo ideal, 6." + (n ? " Promedio de las semanas completas: <b>" + fmt(suma / n, 1) + "</b>." : "") + "</p>" +
+    barras(items, { max: 7, marcas: [0, 2, 4, 6], titulo: "Días de gym por semana" }) + "</section>";
+}
+function graficaMeses(s) {
+  var fin = mesDe(s), meses = [];
+  for (var ym = mesMinimo(); ym <= fin; ym = sumarMeses(ym, 1)) meses.push(ym);
+  meses = meses.slice(-12);
+  var items = meses.map(function (ym) {
+    var d = diasDelMes(ym), r = resumenRango(d[0], d[d.length - 1]);
+    return { nombre: cap(nombreMes(ym)), etiqueta: MESES[+ym.slice(5) - 1], total: r.dias, tipos: r.tipos, actual: ym === fin, r: r, pos: diasPosibles(d[0] > inicioDatos() ? d[0] : inicioDatos(), ym === fin ? s : d[d.length - 1]) };
+  });
+  var tabla = "<details class=\"mini-lista\"><summary>Ver en tabla</summary><div class=\"scroll\"><table class=\"tabla\"><thead><tr><th scope=\"col\">Mes</th><th scope=\"col\" class=\"n\">Días</th><th scope=\"col\" class=\"n\">Pierna</th><th scope=\"col\" class=\"n\">Torso</th><th scope=\"col\" class=\"n\">Brazos</th><th scope=\"col\" class=\"n\">Series</th></tr></thead><tbody>" +
+    items.slice().reverse().map(function (it) { return "<tr><td>" + esc(it.nombre) + "</td><td class=\"n\">" + it.total + " de " + it.pos + "</td><td class=\"n\">" + it.tipos.pierna + "</td><td class=\"n\">" + it.tipos.torso + "</td><td class=\"n\">" + it.tipos.brazos + "</td><td class=\"n\">" + it.r.series + "</td></tr>"; }).join("") + "</tbody></table></div></details>";
+  return "<section class=\"caja\"><h2>Días por mes</h2><p class=\"nota\">Un mes completo tiene unos 26 días de lunes a sábado.</p>" + barras(items, { max: 30, marcas: [0, 10, 20, 30], titulo: "Días de gym por mes" }) + tabla + "</section>";
+}
+function habitosMes(s) {
+  var dias = diasDelMes(mesSel).filter(function (f) { return f <= s; }), n = dias.length, su = [];
+  if (!n) return "";
+  dias.forEach(function (f) { var d = datos.diario[f]; if (d && d.sueno) su.push(d.sueno); });
+  return "<section class=\"caja\"><h2>Hábitos de " + MESES_LARGO[+mesSel.slice(5) - 1] + "</h2><p class=\"nota\">Días marcados de " + n + (mesSel === mesDe(s) ? " que van del mes" : "") + ". Sueño promedio: " + (su.length ? "<b>" + fmt(su.reduce(function (a, b) { return a + b; }, 0) / su.length, 1) + "/10</b>" : "sin marcar") + ".</p><ul class=\"techo\">" +
+    PLAN.diario.map(function (it) {
+      var k = dias.filter(function (f) { return (datos.diario[f] || {})[it.id]; }).length;
+      return "<li><div class=\"techo-cab\"><span class=\"pt-txt\">" + ico(ICONOS_DIARIO[it.id] || "check") + esc(it.txt) + "</span><span>" + k + " de " + n + "</span></div><div class=\"medidor\" aria-hidden=\"true\"><i style=\"width:" + (k / n * 100).toFixed(0) + "%\"></i></div></li>";
+    }).join("") + "</ul><p class=\"nota\">¿Te olvidaste de marcar algo? Toca ese día en el calendario de arriba.</p></section>";
+}
+function tablaSemanas(s) {
+  var l = lunesDe(s), min = lunesMinimo(), filas = "";
+  for (var i = 0; i < 10; i++) {
+    var lu = sumarDias(l, -7 * i); if (lu < min) break;
+    var c = contarSemana(lu), r = resumenRango(lu, sumarDias(lu, 6)), su = [];
+    for (var k = 0; k < 7; k++) { var d = datos.diario[sumarDias(lu, k)]; if (d && d.sueno) su.push(d.sueno); }
+    filas += "<tr><td>" + bonita(lu) + "</td><td class=\"n\">" + r.dias + "/6</td><td class=\"n\">" + c.proteina + "/7</td><td class=\"n\">" + c.creatina + "/7</td><td class=\"n\">" + c.pantalla + "/7</td><td class=\"n\">" + (su.length ? fmt(su.reduce(function (a, b) { return a + b; }, 0) / su.length, 1) : "–") + "</td></tr>";
+  }
+  return "<section class=\"caja\"><h2>Constancia por semana</h2><div class=\"scroll\"><table class=\"tabla\"><thead><tr><th scope=\"col\">Semana del</th><th scope=\"col\" class=\"n\">Gym</th><th scope=\"col\" class=\"n\">Proteína</th><th scope=\"col\" class=\"n\">Creatina</th><th scope=\"col\" class=\"n\">Pantalla</th><th scope=\"col\" class=\"n\">Sueño</th></tr></thead><tbody>" + filas + "</tbody></table></div><p class=\"nota\">Gym son los días entrenados. El sueño es el promedio de cómo te levantaste, del 1 al 10.</p></section>";
 }
 function historial() {
   if (!datos.registros.length) return vacia("dumbbell", "Sin sesiones guardadas", "Aquí aparecerá cada sesión que guardes, con sus series.", "");

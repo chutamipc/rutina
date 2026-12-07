@@ -26,6 +26,9 @@ Sin frameworks ni build: se publica tal cual con GitHub Pages desde `main`. Se p
 - Con sesión iniciada, todo se guarda en Firestore bajo `usuarios/{uid}/` y se sincroniza entre equipos. Sin internet, se guarda en el equipo y se sube después.
 - La sesión queda guardada en el equipo hasta que se toca "Cerrar sesión".
 - Cola de cambios (`datos.pendientes`): cada cambio se guarda en el equipo y se reenvía a la nube hasta que la nube lo confirma. Así no se pierde nada si se anota algo mientras la nube carga, sin internet o con mala señal.
+- Borradores: lo que se anota en una sesión se guarda en cada tecla en `localStorage` (clave `rutina-borradores`, por día y sesión), aparte de los datos, así no lo pisa la nube ni otra pestaña. Solo se borra al guardar la sesión o al tocar Descartar. `rutina-abierta` recuerda la sesión abierta para volver a ella si el celular recarga la página.
+- Si la página está abierta en dos pestañas, cada una toma los cambios de la otra (evento `storage`).
+- El domingo es descanso, pero si faltaste algún día de la semana queda libre para recuperar (`sugerir` en `js/datos.js`).
 - El día cambia a las 3 am (`CORTE_DIA` en `js/datos.js`).
 - Sin cuenta, los datos quedan solo en el navegador (`localStorage`, clave `rutina-v1`).
 - Para probar otra fecha: agregar `?fecha=2026-12-01` a la URL.

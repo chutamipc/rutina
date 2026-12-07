@@ -1,23 +1,34 @@
 "use strict";
 /* La sesion en el gym: registro de series, borrador automatico,
-   temporizador de descanso y pantalla siempre encendida. */
+   temporizador de descanso y pantalla siempre encendida.
+   Lo que anotas se guarda en el equipo en cada tecla (borradores, en
+   datos.js) aunque no toques Guardar. Si cierras o el celular recarga la
+   pagina, vuelves a donde estabas. Guardar es lo que hace que la sesion
+   cuente en tu semana y se suba a la nube. */
 
-var abierta = null, guardarTimeout = null, fechaAbierta = null, fechaOriginal = null;
+var abierta = null, fechaAbierta = null, fechaOriginal = null, scrollT = null;
 var panel = $("#panel");
 
-/* Abre una sesion para anotarla. Con "fecha" abre la que ya se guardo ese dia
-   (para verla o corregirla); sin fecha, la de hoy. */
+function cuandoFue(t) {
+  var d = new Date(t), hh = pad(d.getHours()) + ":" + pad(d.getMinutes());
+  return (aTexto(d) === aTexto(new Date()) ? "hoy" : "el " + bonita(aTexto(d))) + " a las " + hh;
+}
+/* Abre una sesion. Sin fecha, la de hoy; con fecha, la de ese dia: la guardada
+   (para verla o corregirla) o una nueva con esa fecha. Si quedo algo anotado
+   sin guardar para esa sesion y ese dia, sigue desde ahi. */
 function abrirSesion(id, fecha) {
   var s = fecha || hoy(), x = sesion(id); if (!x) return;
+  if (abierta) guardarBorrador();
   abierta = id; fechaAbierta = s;
-  var reg = registroDe(s, id);
+  var reg = registroDe(s, id), bor = borradorDe(s, id);
   fechaOriginal = reg ? reg.fecha : null;
-  var bor = datos.borradores[id]; if (bor && bor.fecha !== s) { delete datos.borradores[id]; bor = null; guardar(); }
-  var valores = (bor && bor.ej) || (reg && reg.ej) || {}, nota = (bor && bor.nota) || (reg && reg.nota) || "";
+  if (bor && !borradorUtil(bor)) { quitarBorrador(s, id); bor = null; }
+  var valores = bor ? bor.ej || {} : (reg && reg.ej) || {}, nota = bor ? bor.nota || "" : (reg && reg.nota) || "";
   var principales = x.ej.filter(function (e) { return !e.opc; }), extra = x.ej.filter(function (e) { return e.opc; });
   var h = "<header class=\"p-top t-" + x.cal + "\"><button class=\"ico-btn\" data-acc=\"cerrar\" aria-label=\"Volver\">" + ico("arrow-left") + "</button>" +
     "<div class=\"p-tit\"><h2 id=\"p-titulo\">" + esc(x.nombre) + "</h2><p>" + esc(x.foco) + ", unos " + x.min + " minutos</p></div>" +
     "<span class=\"p-prog\" id=\"p-prog\" aria-live=\"polite\"></span></header><div class=\"p-cuerpo\">";
+  if (bor) h += banda("pencil", "Sigues donde te quedaste: esto lo anotaste " + cuandoFue(bor.t || Date.now()) + " y todavía no está guardado.", "<button class=\"btn btn-sec mini\" data-acc=\"descartar-borrador\">Descartar</button>", "borrador");
   if (esSemana0(s)) h += banda("info", "Semana de prueba: deja 2 o 3 reps en reserva en todo, encuentra tus pesos y anótalos.");
   if (enDescarga(s)) h += banda("info", "Semana de " + esc(enDescarga(s).nombre) + ": entrena normal si puedes. Baja la carga solo si estás muy cansado o con molestias.");
   h += "<div class=\"p-fecha\"><label for=\"fecha-sesion\">" + ico("calendar-days") + "Fecha del entrenamiento</label><input type=\"date\" id=\"fecha-sesion\" value=\"" + ((bor && bor.fechaSesion) || s) + "\" max=\"" + hoy() + "\" required></div>";
@@ -25,16 +36,21 @@ function abrirSesion(id, fecha) {
   h += "<details class=\"calentar\"><summary>" + ico("flame") + "<span>Calentamiento, 5 a 7 minutos</span>" + ico("chevron-down", "acc-flecha") + "</summary><p>" + esc(PLAN.calentamiento[x.cal]) + "</p></details>";
   h += principales.map(function (e, i) { return htmlEjercicio(e, i + 1, s, valores); }).join("");
   if (extra.length) h += "<h3 class=\"p-extra\">Extra</h3><p class=\"nota\">" + esc(x.notaExtra || "") + "</p>" + extra.map(function (e, i) { return htmlEjercicio(e, principales.length + i + 1, s, valores); }).join("");
-  h += "<div class=\"p-final\"><label for=\"nota-sesion\">Nota del día<span class=\"nota\">Cómo te sentiste, molestias o lo que quieras recordar.</span></label><textarea id=\"nota-sesion\" rows=\"3\">" + esc(nota) + "</textarea></div></div>" +
+  h += "<div class=\"p-final\"><label for=\"nota-sesion\">Nota del día<span class=\"nota\">Cómo te sentiste, molestias o lo que quieras recordar.</span></label><textarea id=\"nota-sesion\" rows=\"3\">" + esc(nota) + "</textarea></div>" +
+    "<p class=\"nota p-auto\">" + ico("check") + "<span>Lo que anotas se guarda automáticamente en este equipo. Al terminar, toca Guardar sesión para que cuente en tu semana y se suba a tu cuenta.</span></p></div>" +
     "<footer class=\"p-pie\"><button class=\"btn btn-tipo t-" + x.cal + " bloque grande\" data-acc=\"guardar-sesion\">" + ico("check") + "Guardar sesión</button></footer>";
   panel.innerHTML = h; panel.hidden = false; panel.scrollTop = 0;
   panel.setAttribute("aria-labelledby", "p-titulo");
   document.body.classList.add("con-panel");
-  history.pushState({ panel: id }, "");
+  /* Si la pagina se recargo con la sesion abierta, ya hay una entrada en el historial. */
+  if (history.state && history.state.panel) history.replaceState({ panel: id }, ""); else history.pushState({ panel: id }, "");
+  marcarAbierta();
   actualizarProgreso();
   pedirPantalla();
   var boton = $(".p-top .ico-btn", panel); if (boton) boton.focus({ preventScroll: true });
 }
+function marcarAbierta() { if (abierta) escribirJSON(CLAVE_ABIERTA, { id: abierta, fecha: fechaAbierta, t: Date.now(), y: panel.scrollTop }); }
+panel.addEventListener("scroll", function () { clearTimeout(scrollT); scrollT = setTimeout(marcarAbierta, 300); }, { passive: true });
 function htmlEjercicio(e, num, s, valores) {
   var ult = ultimaVez(e.id, s), sube = esSemana0(s) ? null : subirPeso(e, ult), vals = valores[e.id] || [];
   var base = sube || (ult ? maxKg(ult.sets) : 0), kgL = e.kgL || "kg", u = e.u || "reps";
@@ -67,14 +83,7 @@ function recolectar() {
   });
   return ej;
 }
-function limpiar(ej) {
-  var out = {};
-  for (var id in ej) {
-    var sets = ej[id].filter(function (x) { return x && (x.kg != null || x.reps != null); });
-    if (sets.length) out[id] = sets;
-  }
-  return out;
-}
+function limpiar(ej) { return limpiarEj(ej); }
 /* Marca las series completas y cuenta los ejercicios con al menos una serie. */
 function actualizarProgreso() {
   if (!abierta) return;
@@ -97,38 +106,65 @@ function repetirPesos(exId) {
 }
 function guardarBorrador() {
   if (!abierta) return;
-  datos.borradores[abierta] = { fecha: fechaAbierta || hoy(), fechaSesion: $("#fecha-sesion", panel).value, ej: recolectar(), nota: $("#nota-sesion", panel).value };
-  clearTimeout(guardarTimeout); guardarTimeout = setTimeout(guardar, 300);
+  var f = $("#fecha-sesion", panel), n = $("#nota-sesion", panel);
+  ponerBorrador({ id: abierta, fecha: fechaAbierta, fechaSesion: f ? f.value : fechaAbierta, ej: recolectar(), nota: n ? n.value : "", orig: fechaOriginal, t: Date.now() });
+  marcarAbierta();
 }
-function guardarSesion() {
-  var ej = limpiar(recolectar()), fecha = $("#fecha-sesion", panel).value, nota = $("#nota-sesion", panel).value.trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || "")) { aviso("Elige la fecha del entrenamiento.", "triangle-alert"); $("#fecha-sesion", panel).focus(); return; }
-  if (fecha > hoy()) { aviso("La fecha no puede ser después de hoy.", "triangle-alert"); return; }
-  if (!Object.keys(ej).length && !confirm("No anotaste ninguna serie. ¿Marcar la sesión como hecha igual?")) return;
-  var id = abierta, reg = { fecha: fecha, sesion: id, ej: ej, nota: nota };
-  if (fechaOriginal && fechaOriginal !== fecha) {
-    datos.registros = datos.registros.filter(function (r) { return !(r.fecha === fechaOriginal && r.sesion === id); });
-    nubeRegDel(fechaOriginal, id);
+/* Guarda la sesion como hecha (en el equipo y en la nube). "orig" es la fecha
+   con la que ya estaba guardada, si se le cambio la fecha. */
+function registrarSesion(id, fecha, ej, nota, orig) {
+  var reg = { fecha: fecha, sesion: id, ej: ej, nota: nota };
+  if (orig && orig !== fecha) {
+    datos.registros = datos.registros.filter(function (r) { return !(r.fecha === orig && r.sesion === id); });
+    nubeRegDel(orig, id);
   }
   datos.registros = datos.registros.filter(function (r) { return !(r.fecha === fecha && r.sesion === id); });
   datos.registros.push(reg);
   datos.registros.sort(porFecha);
-  delete datos.borradores[id];
   guardar(); nubeReg(reg);
-  var recs = recordsDe(reg);
   if (lunesDe(fecha) === lunesDe(hoy())) cargada = id;
-  cerrarSesion(false); irA("hoy");
+  var recs = recordsDe(reg);
   if (recs.length) aviso(recs.length === 1 ? "Récord en " + recs[0].nombre + ": " + fmt(recs[0].kg, 1) + " kg estimados" : recs.length + " récords nuevos en esta sesión", "trophy");
   else aviso("Sesión guardada: " + fechaLarga(fecha).toLowerCase(), "check");
+  return reg;
 }
-function cerrarSesion(desdeHistorial) {
+function guardarSesion() {
+  var ej = limpiarEj(recolectar()), fecha = $("#fecha-sesion", panel).value, nota = $("#nota-sesion", panel).value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || "")) { aviso("Elige la fecha del entrenamiento.", "triangle-alert"); $("#fecha-sesion", panel).focus(); return; }
+  if (fecha > hoy()) { aviso("La fecha no puede ser después de hoy.", "triangle-alert"); return; }
+  if (!Object.keys(ej).length && !confirm("No anotaste ninguna serie. ¿Marcar la sesión como hecha igual?")) return;
+  var id = abierta, f0 = fechaAbierta;
+  registrarSesion(id, fecha, ej, nota, fechaOriginal);
+  quitarBorrador(f0, id);
+  cerrarSesion(false, true); irA("hoy");
+}
+/* Desde el aviso "Sin guardar" de Hoy: guarda lo anotado tal cual, con su fecha. */
+function guardarDesdeBorrador(clave) {
+  var b = borradores()[clave]; if (!b || !sesion(b.id)) return;
+  var f = b.fechaSesion, fecha = /^\d{4}-\d{2}-\d{2}$/.test(f || "") && f <= hoy() ? f : b.fecha;
+  registrarSesion(b.id, fecha, limpiarEj(b.ej), (b.nota || "").trim(), b.orig || null);
+  quitarBorrador(b.fecha, b.id);
+  render();
+}
+function descartarBorrador() {
+  if (!abierta || !confirm("¿Borrar lo que anotaste sin guardar en esta sesión?")) return;
+  var id = abierta, f = fechaAbierta;
+  quitarBorrador(f, id); abierta = null;
+  abrirSesion(id, f);
+  aviso("Borrador descartado", "trash-2");
+}
+function cerrarSesion(desdeHistorial, sinDibujar) {
   if (!abierta) return;
-  var id = abierta;
+  var id = abierta, f = fechaAbierta, bor = borradorDe(f, id), util = borradorUtil(bor);
+  if (bor && !util) quitarBorrador(f, id);
   abierta = null; fechaAbierta = null; fechaOriginal = null; panel.hidden = true; panel.innerHTML = "";
+  escribirJSON(CLAVE_ABIERTA, null);
   document.body.classList.remove("con-panel");
   pararTimer(); soltarPantalla();
   if (!desdeHistorial && history.state && history.state.panel) history.back();
+  if (sinDibujar) return;
   render();
+  if (util) aviso("Tu avance quedó en borrador. Toca Guardar sesión cuando termines.", "pencil");
   var volver = $("[data-acc=\"abrir\"][data-id=\"" + id + "\"]"); if (volver) volver.focus({ preventScroll: true });
 }
 window.addEventListener("popstate", function () { if (abierta) cerrarSesion(true); });

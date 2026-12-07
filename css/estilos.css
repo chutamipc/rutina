@@ -272,7 +272,7 @@ main { max-width: 640px; margin: 0 auto; padding: 16px; }
   font-size: 14px; font-weight: 550; line-height: 1.25; transition: background-color .15s ease, border-color .15s ease, color .15s ease;
   -webkit-tap-highlight-color: transparent;
 }
-.chip > span { flex: 1; }
+.chip > span { flex: 1; text-wrap: pretty; }
 .chip .ico { color: var(--tiza-3); }
 .chip .chip-ok { width: 18px; height: 18px; opacity: 0; transform: scale(.6); transition: opacity .15s ease, transform .2s ease; color: var(--hecho); stroke-width: 3; }
 .chip:active { transform: scale(.98); }
@@ -585,3 +585,104 @@ details[open] > summary .acc-flecha { transform: rotate(180deg); }
 .hero-nota-dia { margin: 12px 0 0; padding: 10px 14px; border-left: 3px solid var(--c); border-radius: 0 var(--r-s) var(--r-s) 0; background: color-mix(in oklab, var(--c) 10%, transparent); color: var(--tiza); font-size: 15px; white-space: pre-line; }
 .hist-cuerpo .fila { margin-top: 12px; }
 .hist-cuerpo .fila .btn { margin-top: 0; }
+
+/* ---------- Borradores: lo anotado sin tocar Guardar ---------- */
+.p-auto { display: flex; gap: 8px; align-items: flex-start; }
+.p-auto .ico { width: 18px; height: 18px; margin-top: 1px; color: var(--hecho); }
+.pendiente { border-color: color-mix(in oklab, var(--aviso) 45%, var(--linea)); background: color-mix(in oklab, var(--aviso) 7%, var(--placa)); }
+.pendiente h2 { display: flex; align-items: center; gap: 8px; }
+.pendiente h2 .ico { color: var(--aviso); }
+.pendiente > .nota { margin-top: -4px; }
+.bor-fila { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 4px 12px; align-items: start; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--linea); }
+.bor-fila > .pt { margin-top: 7px; }
+.bor-txt b { display: block; font-size: 17px; font-stretch: 87.5%; }
+.bor-txt span { color: var(--tiza-2); font-size: 14px; }
+.bor-acc { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+
+/* ---------- Flechas para ver y corregir dias y semanas anteriores ---------- */
+.paso { display: flex; align-items: center; gap: 4px; margin: -2px 0 12px; padding: 2px; border-radius: var(--r-m); background: var(--hierro); border: 1px solid var(--linea); }
+.paso-txt { flex: 1; min-width: 0; text-align: center; font-size: 15px; font-weight: 650; color: var(--tiza); }
+.paso .ico-btn { width: 44px; height: 42px; }
+.paso .ico-btn:disabled, .mes-cab .ico-btn:disabled { opacity: .3; cursor: default; background: transparent; }
+.habitos > .btn-texto { margin-top: 6px; }
+.btn-texto .ico { width: 16px; height: 16px; }
+.barra-pie { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin-top: 8px; padding: 0 2px; }
+.barra-pie p { display: flex; align-items: center; gap: 8px; color: var(--tiza-2); font-size: 15px; }
+.barra-pie p .ico { width: 18px; height: 18px; color: var(--tiza-3); }
+.barra-pie b { color: var(--tiza); font-weight: 750; }
+
+/* ---------- Constancia: calendario del mes ---------- */
+.mes-cab { display: flex; align-items: center; gap: 6px; margin: -6px -6px 14px; }
+.mes-cab h2 { flex: 1; text-align: center; }
+.mes-nums { margin-bottom: 18px; }
+.cal-sem, .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-sem span { text-align: center; font-size: 12px; font-weight: 650; color: var(--tiza-3); padding-bottom: 6px; }
+.cal-dia {
+  position: relative; display: grid; place-items: center; aspect-ratio: 1; min-height: 40px; padding: 0;
+  border-radius: 9px; border: 1px solid transparent; background: var(--placa-2); color: var(--tiza-2);
+  font: inherit; font-size: 15px; font-weight: 650; font-stretch: 87.5%; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.cal-dia.dom:not(.entreno) { background: transparent; border-color: var(--linea); }
+.cal-dia.entreno { background: color-mix(in oklab, var(--c) 30%, var(--placa-2)); border-color: color-mix(in oklab, var(--c) 70%, transparent); color: var(--tiza); }
+.cal-dia:not(:disabled):hover { border-color: var(--tiza-3); }
+.cal-dia:disabled { background: transparent; border-color: transparent; color: var(--tiza-3); opacity: .55; cursor: default; }
+.cal-dia[aria-pressed=true], .cal-dia:focus-visible { outline: 2px solid var(--tiza); outline-offset: 1px; }
+.cal-dia.hoy .cal-n { min-width: 26px; padding: 1px 6px; border-radius: 999px; background: var(--tiza); color: var(--tinta); text-align: center; }
+.cal-x { position: absolute; top: 2px; right: 5px; font-size: 11px; font-weight: 750; color: var(--tiza); }
+.cal-hab { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 3px; border-radius: 2px; background: color-mix(in oklab, var(--hecho) 25%, transparent); overflow: hidden; }
+.cal-hab::before { content: ""; display: block; height: 100%; width: calc(var(--h) * 100%); border-radius: 2px; background: var(--hecho); }
+.cal-ley { padding-left: 0; margin-top: 12px; }
+.cal-ley-hab { display: inline-block; width: 16px; height: 3px; border-radius: 2px; background: var(--hecho); }
+.mes-caja > .nota:last-child { margin-top: 10px; }
+
+/* ---------- Constancia: detalle de un dia ---------- */
+.etq { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--placa-2); border: 1px solid var(--linea-2); color: var(--tiza); font-size: 13px; font-weight: 650; }
+.dia-caja h3 { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; color: var(--tiza); }
+.dia-caja h3 .ico { width: 18px; height: 18px; color: var(--tiza-3); }
+.dia-caja > .caja-cab + h3 { margin-top: 4px; }
+.dia-ses { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--linea); }
+.dia-ses b { display: block; font-size: 16px; }
+.dia-ses .nota { display: block; overflow-wrap: anywhere; }
+.dia-caja .otra { margin-top: 4px; }
+.dia-caja .peso-hoy { margin-top: 16px; }
+
+/* ---------- Barras: dias por semana y por mes ---------- */
+.barras { margin: 14px 0 0; }
+.b-caja { display: grid; grid-template-columns: 30px 1fr; height: 200px; padding: 20px 0 26px; }
+.b-ejey { position: relative; }
+.b-ejey span { position: absolute; right: 8px; transform: translateY(50%); font-size: 12px; color: var(--tiza-3); line-height: 1; }
+.b-plot { position: relative; }
+.b-rej { position: absolute; left: 0; right: 0; height: 1px; background: var(--linea); }
+.b-cols { position: absolute; inset: 0; display: flex; justify-content: space-around; }
+.b-col { position: relative; flex: 1 1 0; max-width: 72px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; outline: none; }
+.b-val { margin-bottom: 4px; font-size: 13px; font-weight: 700; line-height: 1; color: var(--tiza-2); }
+.b-pila { display: flex; flex-direction: column-reverse; gap: 2px; width: min(24px, 64%); }
+.b-pila i { display: block; min-height: 2px; background: var(--c); }
+.b-pila i:last-child { border-radius: 4px 4px 0 0; }
+.b-x { position: absolute; top: calc(100% + 7px); left: 50%; transform: translateX(-50%); font-size: 12px; line-height: 1; color: var(--tiza-3); white-space: nowrap; }
+.b-col.actual .b-x, .b-col.actual .b-val { color: var(--tiza); font-weight: 700; }
+.b-col:hover .b-pila, .b-col:focus-visible .b-pila { filter: brightness(1.2); }
+.b-col:focus-visible { box-shadow: inset 0 0 0 2px var(--linea-2); border-radius: 8px; }
+.b-col::after {
+  content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 5;
+  display: none; width: max-content; max-width: min(210px, 70vw); padding: 6px 10px; border-radius: 8px; background: var(--tiza); color: var(--tinta);
+  font-size: 13px; font-weight: 650; line-height: 1.3; pointer-events: none;
+}
+.b-col.izq::after { left: 0; transform: none; }
+.b-col.der::after { left: auto; right: 0; transform: none; }
+/* Oculto con display:none para que no ensanche la pagina en el celular. */
+.b-col:hover::after, .b-col:focus-visible::after { display: block; }
+.barras .g-ley { padding-left: 30px; }
+.medidor { height: 8px; margin: 6px 0 2px; border-radius: 4px; background: color-mix(in oklab, var(--hecho) 16%, var(--placa-2)); overflow: hidden; }
+.medidor i { display: block; height: 100%; border-radius: 4px; background: var(--hecho); }
+.techo .pt-txt .ico { width: 18px; height: 18px; color: var(--tiza-3); }
+@media (max-width: 600px) {
+  .barras.densa .b-col:nth-last-child(even) .b-x { visibility: hidden; }
+}
+@media (min-width: 900px) {
+  .cal-dia { aspect-ratio: 1.3; }
+  .b-caja { height: 230px; }
+}
+@media (forced-colors: active) {
+  .cal-dia.entreno, .b-pila i, .medidor i, .cal-hab::before { forced-color-adjust: none; }
+}

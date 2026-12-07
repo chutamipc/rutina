@@ -67,6 +67,60 @@ function guardar() {
   catch (e) { aviso("No se pudo guardar en este navegador."); }
 }
 
+/* ---------- Borradores: lo anotado en una sesion sin tocar Guardar ----------
+   Van en su propia clave y se escriben en cada tecla, asi no los pisa la nube
+   ni otra pestana. Se identifican por dia y sesion ("2026-12-08_TA") y solo se
+   borran al guardar esa sesion o al tocar Descartar. CLAVE_ABIERTA recuerda la
+   sesion abierta para volver a ella si el celular recarga la pagina. */
+var CLAVE_BOR = "rutina-borradores", CLAVE_ABIERTA = "rutina-abierta";
+function leerJSON(clave, def) { try { var t = localStorage.getItem(clave); return t ? JSON.parse(t) : def; } catch (e) { return def; } }
+function escribirJSON(clave, val) {
+  try { if (val == null) localStorage.removeItem(clave); else localStorage.setItem(clave, JSON.stringify(val)); return true; }
+  catch (e) { return false; }
+}
+function borradores() { var b = leerJSON(CLAVE_BOR, {}); return b && typeof b === "object" ? b : {}; }
+function borradorDe(fecha, id) { return borradores()[fecha + "_" + id] || null; }
+function ponerBorrador(b) { var todos = borradores(); todos[b.fecha + "_" + b.id] = b; return escribirJSON(CLAVE_BOR, todos); }
+function quitarBorrador(fecha, id) { var todos = borradores(); if (todos[fecha + "_" + id]) { delete todos[fecha + "_" + id]; escribirJSON(CLAVE_BOR, todos); } }
+/* Deja solo las series con algun dato. */
+function limpiarEj(ej) {
+  var out = {};
+  for (var id in ej || {}) {
+    var sets = (ej[id] || []).filter(function (x) { return x && (x.kg != null || x.reps != null); });
+    if (sets.length) out[id] = sets;
+  }
+  return out;
+}
+function seriesDe(ej) { var n = 0; for (var id in ej || {}) (ej[id] || []).forEach(function (x) { if (x && (x.kg != null || x.reps != null)) n++; }); return n; }
+function mismoEj(a, b) {
+  var par = function (x) { return [x.kg == null ? null : x.kg, x.reps == null ? null : x.reps]; };
+  var ka = Object.keys(a).sort(), kb = Object.keys(b).sort();
+  return ka.join() === kb.join() && ka.every(function (k) { return JSON.stringify(a[k].map(par)) === JSON.stringify(b[k].map(par)); });
+}
+/* Un borrador sirve si trae algo que no esta guardado. */
+function borradorUtil(b) {
+  if (!b || !sesion(b.id)) return false;
+  var ej = limpiarEj(b.ej), nota = (b.nota || "").trim(), reg = b.orig ? registroDe(b.orig, b.id) : null;
+  if (!reg) return Object.keys(ej).length > 0 || nota !== "";
+  return !mismoEj(ej, limpiarEj(reg.ej)) || nota !== (reg.nota || "").trim() || (b.fechaSesion || b.fecha) !== reg.fecha;
+}
+/* Borradores con algo sin guardar, del mas reciente al mas antiguo. */
+function borradoresUtiles() {
+  var todos = borradores();
+  return Object.keys(todos).filter(function (k) { return borradorUtil(todos[k]); }).map(function (k) { return todos[k]; })
+    .sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
+}
+/* Antes los borradores iban dentro de los datos, uno por sesion. */
+function migrarBorradores() {
+  var viejos = datos.borradores || {}, ids = Object.keys(viejos); if (!ids.length) return;
+  var todos = borradores();
+  ids.forEach(function (id) {
+    var b = viejos[id]; if (!b || !b.fecha || todos[b.fecha + "_" + id]) return;
+    todos[b.fecha + "_" + id] = { id: id, fecha: b.fecha, fechaSesion: b.fechaSesion || b.fecha, ej: b.ej || {}, nota: b.nota || "", orig: registroDe(b.fecha, id) ? b.fecha : null, t: Date.now() };
+  });
+  if (escribirJSON(CLAVE_BOR, todos)) { datos.borradores = {}; guardar(); }
+}
+
 /* ---------- Fases del plan ---------- */
 function faseDe(s) {
   for (var i = 0; i < PLAN.fases.length; i++) { var f = PLAN.fases[i]; if (s >= f.desde && s <= f.hasta) return f; }
@@ -91,8 +145,10 @@ function nombreFaseCorto(s) {
 
 /* ---------- Que toca hoy ----------
    Orden fijo de lunes a sabado. Si faltas, al dia siguiente toca la sesion
-   pendiente; si la semana ya no alcanza, se saltan primero los dias marcados
-   como "saltable" (hombros y brazos), nunca pierna ni torso. */
+   pendiente y las demas se corren un dia. El domingo es descanso, pero si
+   faltaste algun dia de la semana queda libre para recuperar. Si aun asi la
+   semana no alcanza, se saltan primero los dias marcados como "saltable"
+   (hombros y brazos), nunca pierna ni torso. */
 function sesion(id) { for (var i = 0; i < PLAN.sesiones.length; i++) if (PLAN.sesiones[i].id === id) return PLAN.sesiones[i]; return null; }
 function tipoDe(id) { var x = sesion(id); return x ? x.cal : "neutro"; }
 function hechasEnSemana(lunes) {
@@ -101,18 +157,29 @@ function hechasEnSemana(lunes) {
   return h;
 }
 function registroDe(fecha, id) { for (var i = datos.registros.length - 1; i >= 0; i--) { var r = datos.registros[i]; if (r.fecha === fecha && r.sesion === id) return r; } return null; }
+/* Dias de lunes a ayer (sin contar el domingo) en los que no se guardo ninguna sesion. */
+function diasSinEntrenar(s) {
+  var l = lunesDe(s), hasta = Math.min(diaSemana(s), 6), hubo = {}, n = 0;
+  datos.registros.forEach(function (r) { hubo[r.fecha] = true; });
+  for (var i = 0; i < hasta; i++) if (!hubo[sumarDias(l, i)]) n++;
+  return n;
+}
 function sugerir(s) {
   var dow = diaSemana(s), hechas = hechasEnSemana(lunesDe(s)), hechaHoy = null;
   datos.registros.forEach(function (r) { if (r.fecha === s) hechaHoy = r.sesion; });
-  if (dow === 6) return { descanso: true, hechas: hechas, hechaHoy: hechaHoy, plan: [], salta: [], fechas: {} };
-  var dias = 6 - dow - (hechaHoy ? 1 : 0);
-  var plan = ORDEN.filter(function (x) { return !hechas[x]; }), salta = [], exceso = plan.length - dias, i;
+  var faltas = diasSinEntrenar(s);
+  /* Dias que quedan desde hoy: hasta el sabado, mas el domingo si faltaste algun dia. */
+  var dias = (dow === 6 ? 1 : 6 - dow + (faltas > 0 ? 1 : 0)) - (hechaHoy ? 1 : 0);
+  var plan = ORDEN.filter(function (x) { return !hechas[x]; }), salta = [], exceso = plan.length - Math.max(0, dias), i;
   for (i = plan.length - 1; i >= 0 && exceso > 0; i--) if (sesion(plan[i]).saltable) { salta.unshift(plan[i]); plan.splice(i, 1); exceso--; }
   for (i = plan.length - 1; i >= 0 && exceso > 0; i--) { salta.unshift(plan[i]); plan.splice(i, 1); exceso--; }
   /* Dia en que toca cada sesion pendiente: hoy (o manana si ya entrenaste) y siguientes. */
-  var fechas = {}, base = hechaHoy ? 1 : 0;
-  plan.forEach(function (x, k) { fechas[x] = sumarDias(s, base + k); });
-  return { descanso: false, hechas: hechas, hechaHoy: hechaHoy, plan: plan, salta: salta, fechas: fechas, siguiente: plan[0] || null };
+  var fechas = {}, base = hechaHoy ? 1 : 0, usaDomingo = false;
+  plan.forEach(function (x, k) { fechas[x] = sumarDias(s, base + k); if (diaSemana(fechas[x]) === 6) usaDomingo = true; });
+  return {
+    descanso: dow === 6 && !hechaHoy && !plan.length, domingo: dow === 6, faltas: faltas, usaDomingo: usaDomingo,
+    hechas: hechas, hechaHoy: hechaHoy, plan: plan, salta: salta, fechas: fechas, siguiente: plan[0] || null
+  };
 }
 
 /* ---------- Historial de ejercicios ---------- */
@@ -170,6 +237,25 @@ function contarSemana(lunes) {
   for (var i = 0; i < 7; i++) { var d = datos.diario[sumarDias(lunes, i)] || {}; if (d.proteina) c.proteina++; if (d.creatina) c.creatina++; if (d.pantalla) c.pantalla++; }
   return c;
 }
+
+/* ---------- Mes: dias de gym y resumen para Constancia ---------- */
+function mesDe(s) { return s.slice(0, 7); }
+function sumarMeses(ym, n) { var p = ym.split("-"), d = new Date(+p[0], +p[1] - 1 + n, 1); return d.getFullYear() + "-" + pad(d.getMonth() + 1); }
+function diasDelMes(ym) { var p = ym.split("-"), n = new Date(+p[0], +p[1], 0).getDate(), out = []; for (var d = 1; d <= n; d++) out.push(ym + "-" + pad(d)); return out; }
+function nombreMes(ym) { var p = ym.split("-"); return MESES_LARGO[+p[1] - 1] + " " + p[0]; }
+/* Dias entrenados entre dos fechas: cada dia cuenta una vez y toma el tipo de su primera sesion. */
+function resumenRango(desde, hasta) {
+  var porDia = {}, sesiones = 0, series = 0, tipos = { pierna: 0, torso: 0, brazos: 0 };
+  datos.registros.forEach(function (r) {
+    if (r.fecha < desde || r.fecha > hasta) return;
+    sesiones++; series += seriesDe(r.ej);
+    (porDia[r.fecha] = porDia[r.fecha] || []).push(r.sesion);
+  });
+  Object.keys(porDia).forEach(function (f) { var t = tipoDe(porDia[f][0]); if (t in tipos) tipos[t]++; });
+  return { dias: Object.keys(porDia).length, sesiones: sesiones, series: series, tipos: tipos, porDia: porDia };
+}
+/* Dias de lunes a sabado entre dos fechas: los que el plan pide entrenar. */
+function diasPosibles(desde, hasta) { var n = 0; for (var f = desde; f <= hasta; f = sumarDias(f, 1)) if (diaSemana(f) < 6) n++; return n; }
 
 /* ---------- Peso y medidas ---------- */
 function promedioSemana(lunes) {
