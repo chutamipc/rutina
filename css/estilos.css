@@ -686,3 +686,10 @@ details[open] > summary .acc-flecha { transform: rotate(180deg); }
 @media (forced-colors: active) {
   .cal-dia.entreno, .b-pila i, .medidor i, .cal-hab::before { forced-color-adjust: none; }
 }
+
+/* ---------- Por que de cada ejercicio ---------- */
+.tecnica > .ej-por { border-left: 3px solid var(--linea-2); padding-left: 10px; }
+.por-que li { display: grid; gap: 2px; }
+.pq-dosis { color: var(--tiza); font-size: 14px; font-weight: 600; }
+.pq-txt { color: var(--tiza-2); font-size: 15px; }
+.acc-cuerpo .lista a { color: var(--tiza); text-decoration: underline; text-underline-offset: 2px; }

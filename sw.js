@@ -4,7 +4,7 @@
    - SDK de Firebase: la version esta fija, asi que se usa la copia guardada
      y solo se descarga la primera vez. Carga rapido aunque haya mala senal.
    - Las llamadas a Firebase (datos e inicio de sesion) no pasan por aqui. */
-var CACHE = "rutina-v2-4";
+var CACHE = "rutina-v2-5";
 var BASE = [
   "./", "index.html", "manifest.webmanifest", "css/estilos.css", "fonts/archivo-latin.woff2", "img/icono.svg", "img/icono-192.png",
   "js/plan.js", "js/datos.js", "js/graficas.js", "js/vistas.js", "js/sesion.js", "js/nube.js", "js/eventos.js", "js/inicio.js"

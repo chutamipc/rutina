@@ -178,7 +178,7 @@ function faseCaja(s, f) {
 /* ---------- RUTINA ---------- */
 function vistaRutina() {
   var sug = sugerir(hoy());
-  var h = "<header class=\"vista-cab\"><h1>Rutina</h1><p>Seis días, de lunes a sábado. Cada músculo dos veces por semana y más series para tus puntos débiles: gemelos, hombro posterior, brazos y antebrazo. El domingo descansas; si faltaste algún día de la semana, el domingo puedes recuperarlo.</p></header><ul class=\"ses-lista\">";
+  var h = "<header class=\"vista-cab\"><h1>Rutina</h1><p>Seis días, de lunes a sábado. Cada músculo dos veces por semana y más series para tus puntos débiles: gemelos, piernas, brazos, antebrazo y hombro posterior. El domingo descansas; si faltaste algún día de la semana, el domingo puedes recuperarlo. En la Guía está cada ejercicio con su razón y sus estudios.</p></header><ul class=\"ses-lista\">";
   h += PLAN.sesiones.map(function (x) {
     var hecha = sug.hechas[x.id], nEj = x.ej.filter(function (e) { return !e.opc; }).length;
     return "<li><button class=\"ses t-" + x.cal + (hecha ? " hecha" : "") + "\" data-acc=\"abrir\" data-id=\"" + x.id + "\"><span class=\"ses-dia\">" + DIAS[x.dia] + "</span><span class=\"ses-nom\">" + titulo(x.nombre) + "</span>" +
@@ -186,10 +186,12 @@ function vistaRutina() {
       "<span class=\"ses-est\">" + (hecha ? ico("check") + "Hecha" : ico("chevron-down", "der")) + "</span></button></li>";
   }).join("") + "</ul>";
   h += caja("Cómo entrenar", lista([
-    "**Mancuernas, máquinas y poleas:** al fallo, con técnica limpia.",
-    "**Barra:** 1 rep en reserva; en peso muerto, 1 o 2. Es solo por seguridad, porque entrenas sin compañero.",
-    "**Sube de peso** cuando llegues al tope del rango en todas las series. La sesión te avisa.",
-    "**Descansos:** 3 a 4 minutos en lo pesado, 2 a 3 en lo secundario y 1.5 a 2 en aislamiento. Usa el reloj de cada serie."
+    "**Series y reps:** 2 o 3 series por ejercicio, casi todo con 6 a 8 reps (6 a 10 en los de un solo músculo). Los que van con más reps dicen por qué en Técnica y por qué.",
+    "**Ejercicios de un solo músculo** (curl, extensiones, laterales, femoral, gemelos): al fallo, con técnica limpia.",
+    "**Compuestos con mancuerna o máquina:** 1 rep en reserva y la última serie al fallo.",
+    "**Barra:** 1 rep en reserva; en peso muerto, 2. Es por seguridad, porque entrenas sin compañero.",
+    "**Sube de peso** cuando llegues al tope del rango en todas las series. La sesión te avisa y, si hiciste reps de sobra, te calcula el peso nuevo.",
+    "**Descansos:** 3 a 4 minutos en lo pesado, 2 a 3 en lo compuesto y 1.5 a 2 en lo de un solo músculo. Usa el reloj de cada serie."
   ]), "reglas");
   return h;
 }
@@ -472,6 +474,15 @@ function secCuenta() {
 }
 
 /* ---------- GUIA ---------- */
+/* Cada sesion con sus ejercicios: series, rango, esfuerzo y por que. Sale del plan, asi nunca se desactualiza. */
+function ejerciciosPorQue() {
+  return "<p class=\"nota\">Series × reps y esfuerzo de cada ejercicio, con la razón y el estudio que la respalda. Los nombres de los estudios están en Estudios en los que se basa.</p>" + PLAN.sesiones.map(function (x) {
+    return "<h3>" + esc(x.nombre) + "</h3><ul class=\"lista por-que\">" + x.ej.map(function (e) {
+      var u = e.u || "reps";
+      return "<li><b>" + esc(e.n) + (e.opc ? " (opcional)" : "") + "</b><span class=\"pq-dosis\">" + e.s + " × " + e.r[0] + "-" + e.r[1] + " " + esc(u) + ". " + esc(ESFUERZO[e.e] || "") + "</span>" + (e.por ? "<span class=\"pq-txt\">" + esc(e.por) + "</span>" : "") + "</li>";
+    }).join("") + "</ul>";
+  }).join("");
+}
 function vistaGuia() {
   var G = PLAN.guia, fa = faseDe(hoy()).id;
   var fases = "<ol class=\"fases\">" + PLAN.fases.map(function (f) {
@@ -480,5 +491,6 @@ function vistaGuia() {
   return "<header class=\"vista-cab\"><h1>Guía</h1><p>Por qué el plan es así y cómo sacarle provecho.</p></header><div class=\"acordeon\">" +
     acc("Por qué este plan", "sparkles", lista(G.claves), true) + acc("Las fases", "calendar-days", fases) + acc("Cómo entrenar", "dumbbell", lista(G.entreno)) +
     acc("Molestias", "triangle-alert", lista(G.molestias)) + acc("Sueño", "moon", lista(G.sueno)) + acc("Creatina, café y suplementos", "pill", lista(G.suplementos)) +
-    acc("Cómo usar esta página", "info", lista(G.pagina)) + acc("Estudios en los que se basa", "book-open", lista(G.fuentes)) + "</div>";
+    acc("Cada ejercicio y por qué", "list-checks", ejerciciosPorQue()) +
+    acc("Cómo usar esta página", "info", lista(G.pagina)) + acc("Estudios en los que se basa", "book-open", "<p class=\"nota\">Todos revisados en PubMed. Toca el número para abrir el resumen del estudio.</p>" + lista(G.fuentes)) + "</div>";
 }

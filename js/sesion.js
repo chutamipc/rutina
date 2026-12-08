@@ -52,7 +52,7 @@ function abrirSesion(id, fecha) {
 function marcarAbierta() { if (abierta) escribirJSON(CLAVE_ABIERTA, { id: abierta, fecha: fechaAbierta, t: Date.now(), y: panel.scrollTop }); }
 panel.addEventListener("scroll", function () { clearTimeout(scrollT); scrollT = setTimeout(marcarAbierta, 300); }, { passive: true });
 function htmlEjercicio(e, num, s, valores) {
-  var ult = ultimaVez(e.id, s), sube = esSemana0(s) ? null : subirPeso(e, ult), vals = valores[e.id] || [];
+  var ult = ultimaVez(e.id, s), sug = esSemana0(s) ? null : sugerenciaPeso(e, ult), sube = sug ? sug.kg : null, vals = valores[e.id] || [];
   var base = sube || (ult ? maxKg(ult.sets) : 0), kgL = e.kgL || "kg", u = e.u || "reps";
   var filas = "<div class=\"set cab\" aria-hidden=\"true\"><span>Serie</span><span>" + esc(kgL) + "</span><span>" + esc(u) + "</span><span></span></div>";
   for (var k = 0; k < e.s; k++) {
@@ -67,11 +67,15 @@ function htmlEjercicio(e, num, s, valores) {
     "<p class=\"ej-pres\"><b>" + e.s + " series de " + rango + "</b>. " + esc(esfuerzoDe(e, s)) + " Descanso " + mmss(e.d) + ".</p></div></header>" +
     (e.x ? "<p class=\"ej-extra\">" + esc(e.x) + "</p>" : "") +
     (ult ? "<p class=\"ej-ult\">La vez pasada, el " + bonita(ult.fecha) + ": " + ult.sets.map(function (st) { return (st.kg == null ? "–" : st.kg) + " × " + (st.reps == null ? "–" : st.reps); }).join(", ") + ".</p>" : "<p class=\"ej-ult\">Primera vez: anota con qué peso empiezas.</p>") +
-    (sube ? "<p class=\"ej-sube\">" + ico("trophy") + "Llegaste al tope en todas las series: hoy prueba con " + sube + " kg.</p>" : "") +
+    (sug ? "<p class=\"ej-sube\">" + ico("trophy") + (sug.tipo === "rango" ?
+      "La vez pasada hiciste más reps que el rango de " + e.r[0] + " a " + e.r[1] + ". Calculado con tu mejor serie, hoy prueba con " + sube + " kg" + (kgL === "kg c/u" ? " (o la mancuerna más cercana)" : "") + " para llegar cerca del fallo en unas " + sug.reps + " reps." :
+      "Llegaste al tope en todas las series: hoy prueba con " + sube + " kg" + (kgL === "kg c/u" ? " (o la mancuerna más cercana)" : "") + ".") + "</p>" : "") +
     (e.a ? "<p class=\"ej-aprox\">" + esc(aproximacion(e, base)) + "</p>" : "") +
     "<div class=\"sets\">" + filas + "</div>" +
     (ult ? "<button type=\"button\" class=\"btn-texto\" data-acc=\"repetir\" data-ej=\"" + e.id + "\">" + ico("copy") + (sube ? "Llenar con " + sube + " kg" : "Usar los pesos de la vez pasada") + "</button>" : "") +
-    "<details class=\"tecnica\"><summary>Técnica" + (e.alt ? " y alternativa" : "") + ico("chevron-down", "acc-flecha") + "</summary><p>" + esc(e.tip) + "</p>" + (e.alt ? "<p><b>Si molesta o está ocupada:</b> " + esc(e.alt) + "</p>" : "") + "</details></article>";
+    "<details class=\"tecnica\"><summary>Técnica" + (e.por ? " y por qué" : e.alt ? " y alternativa" : "") + ico("chevron-down", "acc-flecha") + "</summary><p>" + esc(e.tip) + "</p>" +
+    (e.alt ? "<p><b>Si molesta o está ocupada:</b> " + esc(e.alt) + "</p>" : "") +
+    (e.por ? "<p class=\"ej-por\"><b>Por qué:</b> " + esc(e.por) + "</p>" : "") + "</details></article>";
 }
 function recolectar() {
   var ej = {};

@@ -10,8 +10,9 @@ var MESES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio
 var ESFUERZO = {
   rir2: "Deja 1 o 2 reps en reserva.",
   rir1: "Deja 1 rep en reserva.",
+  ult: "1 rep en reserva; la última serie, al fallo.",
   fallo: "Al fallo, con técnica limpia.",
-  "fallo+": "Al fallo, con el extra de abajo.",
+  "fallo+": "Al fallo, con un extra opcional en la última serie.",
   duro: "Hasta que el agarre casi se suelte."
 };
 var ORDEN = PLAN.sesiones.map(function (s) { return s.id; });
@@ -20,7 +21,11 @@ var ORDEN = PLAN.sesiones.map(function (s) { return s.id; });
 function $(sel, raiz) { return (raiz || document).querySelector(sel); }
 function $$(sel, raiz) { return Array.prototype.slice.call((raiz || document).querySelectorAll(sel)); }
 function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-function md(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); }
+/* Negritas con **texto** y enlaces a PubMed con [texto](https://pubmed.ncbi.nlm.nih.gov/123/). */
+function md(t) {
+  return esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/\[([^\]]+)\]\((https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/\d+\/)\)/g, "<a href=\"$2\" target=\"_blank\" rel=\"noopener\">$1</a>");
+}
 function numero(x) { if (x == null || x === "") return null; var n = parseFloat(String(x).replace(",", ".")); return isFinite(n) ? n : null; }
 function fmt(n, d) { if (n == null || !isFinite(n)) return "–"; var f = Math.pow(10, d || 0); return String(Math.round(n * f) / f); }
 function v(x) { return x == null ? "" : x; }
@@ -183,8 +188,17 @@ function sugerir(s) {
 }
 
 /* ---------- Historial de ejercicios ---------- */
-function nombresEjercicios() { var n = {}; PLAN.sesiones.forEach(function (x) { x.ej.forEach(function (e) { if (!n[e.id]) n[e.id] = e.n; }); }); return n; }
-function tipoEjercicio(exId) { for (var i = 0; i < PLAN.sesiones.length; i++) for (var j = 0; j < PLAN.sesiones[i].ej.length; j++) if (PLAN.sesiones[i].ej[j].id === exId) return PLAN.sesiones[i].cal; return "neutro"; }
+/* Incluye los ejercicios que salieron del plan, para que su historial se siga viendo. */
+function nombresEjercicios() {
+  var n = {};
+  PLAN.sesiones.forEach(function (x) { x.ej.forEach(function (e) { if (!n[e.id]) n[e.id] = e.n; }); });
+  Object.keys(PLAN.retirados || {}).forEach(function (id) { if (!n[id]) n[id] = PLAN.retirados[id].n; });
+  return n;
+}
+function tipoEjercicio(exId) {
+  for (var i = 0; i < PLAN.sesiones.length; i++) for (var j = 0; j < PLAN.sesiones[i].ej.length; j++) if (PLAN.sesiones[i].ej[j].id === exId) return PLAN.sesiones[i].cal;
+  return (PLAN.retirados && PLAN.retirados[exId] && PLAN.retirados[exId].cal) || "neutro";
+}
 function ultimaVez(exId, antesDe) {
   for (var i = datos.registros.length - 1; i >= 0; i--) {
     var r = datos.registros[i]; if (r.fecha >= antesDe) continue;
@@ -194,12 +208,27 @@ function ultimaVez(exId, antesDe) {
   return null;
 }
 function maxKg(sets) { var m = 0; sets.forEach(function (x) { if (x.kg > m) m = x.kg; }); return m; }
-function subirPeso(ej, ult) {
-  if (!ult) return null;
+/* Peso para hoy segun la vez pasada.
+   "rango": hiciste 2 o mas reps por encima del rango en la mitad de las series
+   o mas (por ejemplo, porque el rango del ejercicio bajo). Con tu mejor serie
+   (formula de Epley) se calcula el peso para llegar cerca del fallo en el
+   rango nuevo, en vez de subir de a 2.5 kg varias semanas.
+   "tope": llegaste al maximo del rango en todas las series; toca el salto normal. */
+function sugerenciaPeso(ej, ult) {
+  if (!ult || (ej.u || "reps") !== "reps") return null;
   var ok = ult.sets.filter(function (x) { return x.reps != null; });
+  if (!ok.length) return null;
+  var paso = ej.inc || 2.5, max = maxKg(ok);
+  var sobran = ok.filter(function (x) { return x.reps >= ej.r[1] + 2; }).length;
+  if (max > 0 && sobran * 2 >= ok.length) {
+    var objetivo = ej.r[0] + 1, enReserva = ej.e === "rir2" ? 2 : ej.e === "rir1" ? 1 : 0;
+    var kg = Math.floor(mejorE1rm(ok) / (1 + (objetivo + enReserva) / 30) / paso) * paso;
+    if (kg > max) return { kg: kg, tipo: "rango", reps: objetivo };
+  }
   if (ok.length < ej.s || !ok.every(function (x) { return x.reps >= ej.r[1]; })) return null;
-  return maxKg(ok) + (ej.inc || 2.5);
+  return { kg: max + paso, tipo: "tope" };
 }
+function subirPeso(ej, ult) { var r = sugerenciaPeso(ej, ult); return r ? r.kg : null; }
 function redondear(kg, tipo) { var r = Math.round(kg / 2.5) * 2.5; return (tipo === "barra" || tipo === "pm") ? Math.max(20, r) : Math.max(2.5, r); }
 function aproximacion(ej, base) {
   if (!ej.a) return "";
