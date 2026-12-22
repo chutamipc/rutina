@@ -9,7 +9,7 @@ var FIREBASE = {
   appId: "1:38953618508:web:0f00dc48c18fab278538e9"
 };
 var FB_VERSION = "10.14.1";
-var nube = { A: null, F: null, auth: null, db: null, user: null, ref: null, subs: [], error: null };
+var nube = { A: null, F: null, auth: null, db: null, user: null, ref: null, subs: [], error: null, fotos: null };
 function cargarFirebase() {
   var base = "https://www.gstatic.com/firebasejs/" + FB_VERSION + "/";
   Promise.all([import(base + "firebase-app.js"), import(base + "firebase-auth.js"), import(base + "firebase-firestore.js")]).then(function (m) {
@@ -25,7 +25,7 @@ function cargarFirebase() {
     catch (e) { nube.db = m[2].getFirestore(app); }
     m[1].getRedirectResult(nube.auth).catch(errNube);
     m[1].onAuthStateChanged(nube.auth, alCambiarUsuario);
-  }).catch(function (e) { nube.error = "sin-conexion"; console.warn("Firebase no cargó", e); pintarCuenta(); if (!modoSesion()) pantallaInicio("sin-red"); if (actual === "progreso") render(); });
+  }).catch(function (e) { nube.error = "sin-conexion"; console.warn("Firebase no cargó", e); pintarCuenta(); if (!modoSesion()) pantallaInicio("sin-red"); if (actual === "cuenta") render(); });
 }
 function errNube(e) {
   console.warn("nube", e);
@@ -43,7 +43,7 @@ function entrar() {
   });
 }
 function salir() { if (nube.A && confirm("¿Cerrar sesión en este equipo? Tus datos siguen en la nube.")) { modoSesion(null); nube.A.signOut(nube.auth); } }
-function desuscribir() { nube.subs.forEach(function (u) { try { u(); } catch (e) {} }); nube.subs = []; }
+function desuscribir() { nube.subs.forEach(function (u) { try { u(); } catch (e) {} }); nube.subs = []; nube.fotos = null; }
 function alCambiarUsuario(u) {
   desuscribir(); nube.user = u || null;
   if (!u) {
@@ -79,7 +79,7 @@ function reconciliar(u) {
     ["pesos", "cinturas", "medidas"].forEach(function (c) {
       Object.keys(local[c]).forEach(function (f) { if (!remoto[c] || !(f in remoto[c])) { falta[c] = falta[c] || {}; falta[c][f] = local[c][f]; hay = true; } });
     });
-    ["diario", "semanal"].forEach(function (c) {
+    ["diario", "semanal", "metas"].forEach(function (c) {
       Object.keys(local[c] || {}).forEach(function (f) {
         Object.keys(local[c][f] || {}).forEach(function (k) {
           if (!remoto[c] || !remoto[c][f] || !(k in remoto[c][f])) { falta[c] = falta[c] || {}; falta[c][f] = falta[c][f] || {}; falta[c][f][k] = local[c][f][k]; hay = true; }
@@ -118,26 +118,32 @@ function escuchar() {
     datos.pendientes.forEach(function (op) { if (op.t === "reg" || op.t === "regDel") aplicarOpLocal(op); });
     guardar(); refrescar();
   }, errNube));
-  nube.subs.push(F.onSnapshot(F.collection(nube.db, "usuarios", uid, "fotos"), function (qs) {
-    fotos = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).sort(porFecha); if (actual === "progreso") refrescar();
-  }, errNube));
+}
+/* Las fotos pesan: se bajan recien al abrir Progreso, Cuerpo, no en cada arranque. */
+function escucharFotos() {
+  if (nube.fotos || !nube.user || !nube.F) return;
+  nube.fotos = "cargando";
+  nube.subs.push(nube.F.onSnapshot(nube.F.collection(nube.db, "usuarios", nube.user.uid, "fotos"), function (qs) {
+    fotos = qs.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).sort(porFecha); nube.fotos = "listas";
+    if (actual === "progreso" && progSec === "cuerpo") refrescar();
+  }, function (e) { nube.fotos = null; errNube(e); }));
 }
 function mapaArr(m, fn) { return Object.keys(m || {}).sort().map(function (f) { return fn(f, m[f]); }); }
 function aplicarPrincipal(p) {
   datos.pesos = mapaArr(p.pesos, function (f, x) { return { fecha: f, kg: x }; });
   datos.cinturas = mapaArr(p.cinturas, function (f, x) { return { fecha: f, cm: x }; });
   datos.medidas = mapaArr(p.medidas, function (f, x) { return Object.assign({ fecha: f }, x); });
-  datos.diario = p.diario || {}; datos.semanal = p.semanal || {};
+  datos.diario = p.diario || {}; datos.semanal = p.semanal || {}; datos.metas = p.metas || {};
   datos.pendientes.forEach(function (op) { if (op.t === "set" || op.t === "del") aplicarOpLocal(op); });
   guardar(); refrescar();
 }
 function refrescar() {
   var foco = document.activeElement;
-  if (foco && foco.matches && foco.matches("main input[type=number], main input[type=date], main textarea")) return;
+  if (foco && foco.matches && foco.matches("main input[type=number], main input[type=date], main input[type=range], main textarea")) return;
   render();
 }
 function principalLocal() {
-  var p = { pesos: {}, cinturas: {}, medidas: {}, diario: datos.diario, semanal: datos.semanal };
+  var p = { pesos: {}, cinturas: {}, medidas: {}, diario: datos.diario, semanal: datos.semanal, metas: datos.metas };
   datos.pesos.forEach(function (x) { p.pesos[x.fecha] = x.kg; });
   datos.cinturas.forEach(function (x) { p.cinturas[x.fecha] = x.cm; });
   datos.medidas.forEach(function (x) { var c = Object.assign({}, x); delete c.fecha; p.medidas[x.fecha] = c; });
@@ -197,6 +203,7 @@ function aplicarOpLocal(op) {
     if (x.medidas) for (f in x.medidas) datos.medidas = upsertFecha(datos.medidas, Object.assign({ fecha: f }, x.medidas[f]));
     if (x.diario) for (f in x.diario) datos.diario[f] = Object.assign({}, datos.diario[f] || {}, x.diario[f]);
     if (x.semanal) for (f in x.semanal) datos.semanal[f] = Object.assign({}, datos.semanal[f] || {}, x.semanal[f]);
+    if (x.metas) for (f in x.metas) datos.metas[f] = Object.assign({}, datos.metas[f] || {}, x.metas[f]);
   }
   else if (op.t === "del") {
     if (op.campo === "pesos") datos.pesos = datos.pesos.filter(function (y) { return y.fecha !== op.clave; });
@@ -229,11 +236,7 @@ function pintarCuenta() {
   var conectado = !!nube.user, enLinea = navigator.onLine;
   b.innerHTML = ico(conectado && !enLinea ? "cloud-off" : "cloud") + "<span>" + (conectado ? (enLinea ? "Sincronizado" : "Sin internet") : (nube.error ? "Sin nube" : "Entrar")) + "</span>";
   b.classList.toggle("on", conectado && enLinea);
-  b.setAttribute("aria-label", conectado ? (enLinea ? "Tu cuenta: datos sincronizados" : "Sin internet: se sube al volver la conexión") : "Entrar con Google");
-}
-function htmlAvisoNube() {
-  if (nube.user || !nube.A) return "";
-  return banda("cloud", "Entra con Google para guardar todo en la nube y verlo igual en el celular y en la PC.", "<button class=\"btn btn-sec mini\" data-acc=\"entrar\">Entrar</button>");
+  b.setAttribute("aria-label", conectado ? (enLinea ? "Tu cuenta: datos sincronizados" : "Tu cuenta: sin internet, se sube al volver la conexión") : "Tu cuenta: entrar con Google");
 }
 function htmlCuenta() {
   if (!nube.A) return caja("Tu cuenta", "<p class=\"vacio\">" + (nube.error ? "No hay conexión con la nube. Lo que anotes queda en este equipo y se sube cuando entres." : "Conectando con la nube…") + "</p>");

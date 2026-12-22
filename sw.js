@@ -4,11 +4,13 @@
    - SDK de Firebase: la version esta fija, asi que se usa la copia guardada
      y solo se descarga la primera vez. Carga rapido aunque haya mala senal.
    - Las llamadas a Firebase (datos e inicio de sesion) no pasan por aqui. */
-var CACHE = "rutina-v2-5";
+var VERSION = "3.0", CACHE = "rutina-v" + VERSION;
+/* Los js y css llevan la version en la direccion (?v=), igual que en index.html:
+   asi nunca se mezclan archivos viejos y nuevos al actualizar. */
 var BASE = [
   "./", "index.html", "manifest.webmanifest", "css/estilos.css", "fonts/archivo-latin.woff2", "img/icono.svg", "img/icono-192.png",
-  "js/plan.js", "js/datos.js", "js/graficas.js", "js/vistas.js", "js/sesion.js", "js/nube.js", "js/eventos.js", "js/inicio.js"
-];
+  "js/plan.js", "js/datos.js", "js/graficas.js", "js/vistas.js", "js/hoy.js", "js/progreso.js", "js/sesion.js", "js/nube.js", "js/eventos.js", "js/inicio.js"
+].map(function (f) { return /\.(js|css)$/.test(f) ? f + "?v=" + VERSION : f; });
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(BASE); }).then(function () { return self.skipWaiting(); }));
 });

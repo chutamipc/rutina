@@ -25,17 +25,22 @@ function abrirSesion(id, fecha) {
   if (bor && !borradorUtil(bor)) { quitarBorrador(s, id); bor = null; }
   var valores = bor ? bor.ej || {} : (reg && reg.ej) || {}, nota = bor ? bor.nota || "" : (reg && reg.nota) || "";
   var principales = x.ej.filter(function (e) { return !e.opc; }), extra = x.ej.filter(function (e) { return e.opc; });
+  /* Lo anotado de ejercicios que ya no estan en esta sesion tambien se muestra:
+     si no, al volver a guardar se perderia. */
+  var guardados = limpiarEj(valores), viejos = Object.keys(guardados).filter(function (k) { return !x.ej.some(function (e) { return e.id === k; }); })
+    .map(function (k) { return Object.assign({ id: k, n: nombreEj(k), d: 90 }, EJERCICIOS[k], { s: guardados[k].length, viejo: true }); });
   var h = "<header class=\"p-top t-" + x.cal + "\"><button class=\"ico-btn\" data-acc=\"cerrar\" aria-label=\"Volver\">" + ico("arrow-left") + "</button>" +
     "<div class=\"p-tit\"><h2 id=\"p-titulo\">" + esc(x.nombre) + "</h2><p>" + esc(x.foco) + ", unos " + x.min + " minutos</p></div>" +
-    "<span class=\"p-prog\" id=\"p-prog\" aria-live=\"polite\"></span></header><div class=\"p-cuerpo\">";
+    "<span class=\"p-prog\"><b id=\"p-prog\"></b> series</span><i class=\"p-barra\" aria-hidden=\"true\"><b id=\"p-barra\"></b></i></header><div class=\"p-cuerpo\">";
   if (bor) h += banda("pencil", "Sigues donde te quedaste: esto lo anotaste " + cuandoFue(bor.t || Date.now()) + " y todavía no está guardado.", "<button class=\"btn btn-sec mini\" data-acc=\"descartar-borrador\">Descartar</button>", "borrador");
   if (esSemana0(s)) h += banda("info", "Semana de prueba: deja 2 o 3 reps en reserva en todo, encuentra tus pesos y anótalos.");
   if (enDescarga(s)) h += banda("info", "Semana de " + esc(enDescarga(s).nombre) + ": entrena normal si puedes. Baja la carga solo si estás muy cansado o con molestias.");
-  h += "<div class=\"p-fecha\"><label for=\"fecha-sesion\">" + ico("calendar-days") + "Fecha del entrenamiento</label><input type=\"date\" id=\"fecha-sesion\" value=\"" + ((bor && bor.fechaSesion) || s) + "\" max=\"" + hoy() + "\" required></div>";
+  h += "<div class=\"p-fecha\"><label for=\"fecha-sesion\">" + ico("calendar-days") + "Fecha</label><input type=\"date\" id=\"fecha-sesion\" value=\"" + ((bor && bor.fechaSesion) || s) + "\" max=\"" + hoy() + "\" required></div>";
   if (reg) h += banda("check", "Esta sesión ya está guardada con fecha " + fechaLarga(reg.fecha).toLowerCase() + ". Si cambias algo, incluida la fecha, vuelve a guardar.", "", "ok");
   h += "<details class=\"calentar\"><summary>" + ico("flame") + "<span>Calentamiento, 5 a 7 minutos</span>" + ico("chevron-down", "acc-flecha") + "</summary><p>" + esc(PLAN.calentamiento[x.cal]) + "</p></details>";
   h += principales.map(function (e, i) { return htmlEjercicio(e, i + 1, s, valores); }).join("");
   if (extra.length) h += "<h3 class=\"p-extra\">Extra</h3><p class=\"nota\">" + esc(x.notaExtra || "") + "</p>" + extra.map(function (e, i) { return htmlEjercicio(e, principales.length + i + 1, s, valores); }).join("");
+  if (viejos.length) h += "<h3 class=\"p-extra\">Ya no están en esta sesión</h3><p class=\"nota\">Salieron del plan, pero lo que anotaste se conserva.</p>" + viejos.map(function (e, i) { return htmlEjercicio(e, x.ej.length + i + 1, s, valores); }).join("");
   h += "<div class=\"p-final\"><label for=\"nota-sesion\">Nota del día<span class=\"nota\">Cómo te sentiste, molestias o lo que quieras recordar.</span></label><textarea id=\"nota-sesion\" rows=\"3\">" + esc(nota) + "</textarea></div>" +
     "<p class=\"nota p-auto\">" + ico("check") + "<span>Lo que anotas se guarda automáticamente en este equipo. Al terminar, toca Guardar sesión para que cuente en tu semana y se suba a tu cuenta.</span></p></div>" +
     "<footer class=\"p-pie\"><button class=\"btn btn-tipo t-" + x.cal + " bloque grande\" data-acc=\"guardar-sesion\">" + ico("check") + "Guardar sesión</button></footer>";
@@ -46,36 +51,79 @@ function abrirSesion(id, fecha) {
   if (history.state && history.state.panel) history.replaceState({ panel: id }, ""); else history.pushState({ panel: id }, "");
   marcarAbierta();
   actualizarProgreso();
+  $$(".set.completa", panel).forEach(function (f) { f.dataset.avisada = 1; });
   pedirPantalla();
   var boton = $(".p-top .ico-btn", panel); if (boton) boton.focus({ preventScroll: true });
 }
 function marcarAbierta() { if (abierta) escribirJSON(CLAVE_ABIERTA, { id: abierta, fecha: fechaAbierta, t: Date.now(), y: panel.scrollTop }); }
 panel.addEventListener("scroll", function () { clearTimeout(scrollT); scrollT = setTimeout(marcarAbierta, 300); }, { passive: true });
+/* Una fila por serie: la vez pasada, kilos, reps y el boton de hecha. En gris va lo
+   que se anota si tocas el boton sin escribir (data-sug). */
+function htmlSerie(e, k, val, ph, sube) {
+  var kgS = sube || (ph.kg != null ? ph.kg : ""), repsS = sube || ph.reps == null ? "" : ph.reps, antes = ph.reps != null || ph.kg != null ? setsTxt([ph]) : "";
+  var campo = function (c, sug, hueco, modo, paso, nombre) {
+    return '<input type="number" inputmode="' + modo + '" step="' + paso + '" min="0" data-ej="' + e.id + '" data-k="' + k + '" data-c="' + c + '" value="' + v(val[c]) + '" data-sug="' + sug + '" placeholder="' + (sug === "" ? hueco : sug) + '" aria-label="Serie ' + (k + 1) + ", " + esc(nombre) + '">';
+  };
+  return '<div class="set' + (serieLlena(e, val) ? " completa" : "") + '" data-fila="' + e.id + '"><span class="set-n">' + (k + 1) + "</span>" +
+    (antes ? '<button type="button" class="set-ant" data-acc="copiar-serie" aria-label="Copiar la vez pasada: ' + antes + '">' + antes + "</button>" : '<span class="set-ant">–</span>') +
+    campo("kg", kgS, sinCarga(e) ? "0" : "kg", "decimal", "0.5", e.kgL || "kg") + campo("reps", repsS, e.r ? e.r[0] + "-" + e.r[1] : "", "numeric", "1", e.u || "reps") +
+    '<button type="button" class="ico-btn set-ok" data-acc="serie-ok" aria-label="Serie ' + (k + 1) + ' hecha: arranca el descanso">' + ico("check") + "</button></div>";
+}
+function htmlAproximacion(a) {
+  return a ? '<div class="aprox"><p>Antes, para calentar' + (a.base ? " hasta los " + fmt(a.base, 1) + " kg" + (a.lado ? " (" + a.lado + ")" : "") : ", de tu peso de trabajo") + "</p><ol>" + a.pasos.map(function (p) {
+    return "<li><b>" + p.peso + "</b>" + (p.lado ? "<small>" + p.lado + "</small>" : "") + "<span>× " + p.reps + "</span></li>";
+  }).join("") + "</ol></div>" : "";
+}
 function htmlEjercicio(e, num, s, valores) {
-  var ult = ultimaVez(e.id, s), sug = esSemana0(s) ? null : sugerenciaPeso(e, ult), sube = sug ? sug.kg : null, vals = valores[e.id] || [];
-  var base = sube || (ult ? maxKg(ult.sets) : 0), kgL = e.kgL || "kg", u = e.u || "reps";
-  var filas = "<div class=\"set cab\" aria-hidden=\"true\"><span>Serie</span><span>" + esc(kgL) + "</span><span>" + esc(u) + "</span><span></span></div>";
-  for (var k = 0; k < e.s; k++) {
-    var val = vals[k] || {}, ph = ult && ult.sets[k] ? ult.sets[k] : {}, completa = val.kg != null && val.reps != null;
-    filas += "<div class=\"set" + (completa ? " completa" : "") + "\"><span class=\"set-n\">" + (k + 1) + "</span>" +
-      "<input type=\"number\" inputmode=\"decimal\" step=\"0.5\" min=\"0\" data-ej=\"" + e.id + "\" data-k=\"" + k + "\" data-c=\"kg\" value=\"" + v(val.kg) + "\" placeholder=\"" + v(ph.kg) + "\" aria-label=\"Serie " + (k + 1) + ", " + esc(kgL) + "\">" +
-      "<input type=\"number\" inputmode=\"numeric\" step=\"1\" min=\"0\" data-ej=\"" + e.id + "\" data-k=\"" + k + "\" data-c=\"reps\" value=\"" + v(val.reps) + "\" placeholder=\"" + v(ph.reps) + "\" aria-label=\"Serie " + (k + 1) + ", " + esc(u) + "\">" +
-      "<button type=\"button\" class=\"ico-btn reloj\" data-acc=\"timer\" data-seg=\"" + e.d + "\" aria-label=\"Descanso de " + mmss(e.d) + "\">" + ico("timer") + "</button></div>";
+  var ult = ultimaVez(e.id, s), sug = e.viejo || esSemana0(s) ? null : sugerenciaPeso(e, ult), sube = sug ? sug.kg : null, vals = valores[e.id] || [];
+  var base = sube || (ult ? maxKg(ult.sets) : 0), kgL = e.kgL || "kg", u = e.u || "reps", filas = "", n = Math.max(e.s, vals.length);
+  for (var k = 0; k < n; k++) filas += htmlSerie(e, k, vals[k] || {}, (ult && (ult.sets[k] || ult.sets[ult.sets.length - 1])) || {}, sube);
+  return '<article class="ej" data-ej-card="' + e.id + '"><header class="ej-cab"><span class="ej-num" aria-hidden="true">' + num + "</span><div><h3>" + esc(e.n) + "</h3>" +
+    (e.viejo ? "" : '<p class="ej-pres"><b>' + e.s + " series de " + e.r[0] + " a " + e.r[1] + " " + u + "</b>. " + esc(esfuerzoDe(e, s)) + "</p>") + "</div></header>" +
+    (sug ? '<p class="ej-sube">' + ico("trending-up") + "<span>" + (sug.tipo === "rango" ?
+      "La vez pasada te sobraron reps. Calculado con tu mejor serie, hoy prueba con <b>" + sube + " kg</b>" + (kgL === "kg c/u" ? " (o la mancuerna más cercana)" : "") + " para llegar cerca del fallo en unas " + sug.reps + " reps." :
+      "Llegaste al tope en todas las series: hoy sube a <b>" + sube + " kg</b>" + (kgL === "kg c/u" ? " (o la mancuerna más cercana)" : "") + ".") + "</span></p>" : "") +
+    (e.viejo ? "" : htmlAproximacion(aproximacion(e, base))) +
+    '<div class="sets"><div class="set cab" aria-hidden="true"><span>Serie</span><span>' + (ult ? bonita(ult.fecha) : "Antes") + "</span><span>" + esc(kgL) + "</span><span>" + esc(u) + "</span><span></span></div>" + filas + "</div>" +
+    '<div class="ej-pie"><button type="button" class="btn-texto" data-acc="timer" data-seg="' + e.d + '">' + ico("timer") + "Descanso " + mmss(e.d) + '</button><button type="button" class="btn-texto" data-acc="mas-serie" data-ej="' + e.id + '">' + ico("plus") + "Serie</button></div>" +
+    (e.x && !e.viejo ? '<p class="ej-extra">' + esc(e.x) + "</p>" : "") +
+    (e.viejo ? "" : '<details class="tecnica"><summary>Técnica y por qué' + ico("chevron-down", "acc-flecha") + "</summary><p>" + esc(e.tip) + "</p>" +
+      (e.alt ? "<p><b>Si molesta o está ocupada:</b> " + esc(e.alt) + "</p>" : "") + (e.por ? '<p class="ej-por"><b>Por qué:</b> ' + esc(e.por) + "</p>" : "") + "</details>") + "</article>";
+}
+/* El ejercicio de una fila, con lo que diga la sesion abierta. */
+function ejAbierto(id) { var r = null; (sesion(abierta) || { ej: [] }).ej.forEach(function (e) { if (e.id === id) r = e; }); return r || Object.assign({ d: 90 }, EJERCICIOS[id]); }
+function camposDe(fila) { return { kg: $("[data-c=kg]", fila), reps: $("[data-c=reps]", fila) }; }
+/* Boton de hecha: completa con lo gris lo que falte y arranca el descanso. */
+function serieHecha(fila) {
+  var c = camposDe(fila), e = ejAbierto(fila.dataset.fila);
+  if (c.kg.value === "" && c.kg.dataset.sug !== "") { c.kg.value = c.kg.dataset.sug; seguirKg(c.kg); }
+  if (c.reps.value === "" && c.reps.dataset.sug !== "") c.reps.value = c.reps.dataset.sug;
+  guardarBorrador(); actualizarProgreso();
+  if (!fila.classList.contains("completa")) {
+    var falta = c.kg.value === "" && !sinCarga(e) ? c.kg : c.reps;
+    falta.focus(); aviso(falta === c.kg ? "Anota los kilos de esta serie." : "Anota cuántas " + (e.u || "reps") + " hiciste.", "pencil"); return;
   }
-  var rango = e.r[0] + " a " + e.r[1] + " " + (u === "reps" ? "reps" : u);
-  return "<article class=\"ej\" data-ej-card=\"" + e.id + "\"><header class=\"ej-cab\"><span class=\"ej-num\" aria-hidden=\"true\">" + num + "</span><div><h3>" + esc(e.n) + "</h3>" +
-    "<p class=\"ej-pres\"><b>" + e.s + " series de " + rango + "</b>. " + esc(esfuerzoDe(e, s)) + " Descanso " + mmss(e.d) + ".</p></div></header>" +
-    (e.x ? "<p class=\"ej-extra\">" + esc(e.x) + "</p>" : "") +
-    (ult ? "<p class=\"ej-ult\">La vez pasada, el " + bonita(ult.fecha) + ": " + ult.sets.map(function (st) { return (st.kg == null ? "–" : st.kg) + " × " + (st.reps == null ? "–" : st.reps); }).join(", ") + ".</p>" : "<p class=\"ej-ult\">Primera vez: anota con qué peso empiezas.</p>") +
-    (sug ? "<p class=\"ej-sube\">" + ico("trophy") + (sug.tipo === "rango" ?
-      "La vez pasada hiciste más reps que el rango de " + e.r[0] + " a " + e.r[1] + ". Calculado con tu mejor serie, hoy prueba con " + sube + " kg" + (kgL === "kg c/u" ? " (o la mancuerna más cercana)" : "") + " para llegar cerca del fallo en unas " + sug.reps + " reps." :
-      "Llegaste al tope en todas las series: hoy prueba con " + sube + " kg" + (kgL === "kg c/u" ? " (o la mancuerna más cercana)" : "") + ".") + "</p>" : "") +
-    (e.a ? "<p class=\"ej-aprox\">" + esc(aproximacion(e, base)) + "</p>" : "") +
-    "<div class=\"sets\">" + filas + "</div>" +
-    (ult ? "<button type=\"button\" class=\"btn-texto\" data-acc=\"repetir\" data-ej=\"" + e.id + "\">" + ico("copy") + (sube ? "Llenar con " + sube + " kg" : "Usar los pesos de la vez pasada") + "</button>" : "") +
-    "<details class=\"tecnica\"><summary>Técnica" + (e.por ? " y por qué" : e.alt ? " y alternativa" : "") + ico("chevron-down", "acc-flecha") + "</summary><p>" + esc(e.tip) + "</p>" +
-    (e.alt ? "<p><b>Si molesta o está ocupada:</b> " + esc(e.alt) + "</p>" : "") +
-    (e.por ? "<p class=\"ej-por\"><b>Por qué:</b> " + esc(e.por) + "</p>" : "") + "</details></article>";
+  fila.dataset.avisada = 1; iniciarTimer(e.d);
+}
+/* Si escribes los dos numeros a mano, el descanso tambien arranca solo (una vez por serie y solo entrenando hoy). */
+function serieEscrita(fila) {
+  if (!fila || !fila.classList.contains("completa") || fila.dataset.avisada || fechaAbierta !== hoy() || fechaOriginal) return;
+  fila.dataset.avisada = 1; iniciarTimer(ejAbierto(fila.dataset.fila).d);
+}
+function copiarSerie(fila) {
+  var c = camposDe(fila), u = ultimaVez(fila.dataset.fila, fechaAbierta), k = +c.kg.dataset.k, st = u && (u.sets[k] || u.sets[u.sets.length - 1]); if (!st) return;
+  c.kg.value = v(st.kg); c.reps.value = v(st.reps); guardarBorrador(); actualizarProgreso();
+}
+/* El peso de una serie pasa en gris a las siguientes que esten vacias. */
+function seguirKg(inp) {
+  if (inp.value === "") return;
+  $$('[data-ej="' + inp.dataset.ej + '"][data-c=kg]', panel).forEach(function (x) { if (+x.dataset.k > +inp.dataset.k && x.value === "") { x.dataset.sug = inp.value; x.placeholder = inp.value; } });
+}
+function masSerie(id) {
+  var filas = $$('.set[data-fila="' + id + '"]', panel), ult = filas[filas.length - 1], c = camposDe(ult), kg = c.kg.value !== "" ? c.kg.value : c.kg.dataset.sug;
+  ult.insertAdjacentHTML("afterend", htmlSerie(ejAbierto(id), filas.length, {}, { kg: kg === "" ? null : +kg }, null));
+  var nueva = ult.nextElementSibling, ant = $(".set-ant", nueva); if (ant) ant.outerHTML = '<span class="set-ant">–</span>';
+  $("[data-c=reps]", nueva).focus();
 }
 function recolectar() {
   var ej = {};
@@ -87,26 +135,15 @@ function recolectar() {
   });
   return ej;
 }
-function limpiar(ej) { return limpiarEj(ej); }
-/* Marca las series completas y cuenta los ejercicios con al menos una serie. */
+/* Marca las series completas y cuenta cuantas van de las que pide el plan. */
 function actualizarProgreso() {
   if (!abierta) return;
-  var x = sesion(abierta), total = x.ej.filter(function (e) { return !e.opc; }).length, conSerie = 0;
-  $$(".set:not(.cab)", panel).forEach(function (fila) {
-    var ins = $$("input", fila); fila.classList.toggle("completa", ins.length === 2 && ins[0].value !== "" && ins[1].value !== "");
+  var total = 0, hechas = 0; sesion(abierta).ej.forEach(function (e) { if (!e.opc) total += e.s; });
+  $$(".set[data-fila]", panel).forEach(function (fila) {
+    var c = camposDe(fila), ok = serieLlena(EJERCICIOS[fila.dataset.fila], { kg: numero(c.kg.value), reps: numero(c.reps.value) });
+    fila.classList.toggle("completa", ok); if (ok) hechas++;
   });
-  x.ej.forEach(function (e) { if (!e.opc && $(".ej[data-ej-card=\"" + e.id + "\"] .set.completa", panel)) conSerie++; });
-  var p = $("#p-prog", panel); if (p) p.textContent = conSerie + "/" + total;
-}
-function repetirPesos(exId) {
-  var e = null; sesion(abierta).ej.forEach(function (x) { if (x.id === exId) e = x; });
-  var f = fechaAbierta || hoy(), ult = ultimaVez(exId, f); if (!e || !ult) return;
-  var sube = esSemana0(f) ? null : subirPeso(e, ult);
-  $$("input[data-ej=\"" + exId + "\"][data-c=\"kg\"]", panel).forEach(function (inp) {
-    var st = ult.sets[+inp.dataset.k] || ult.sets[ult.sets.length - 1];
-    if (inp.value === "" && st && st.kg != null) inp.value = sube || st.kg;
-  });
-  guardarBorrador(); actualizarProgreso();
+  $("#p-prog", panel).textContent = hechas + "/" + total; $("#p-barra", panel).style.width = Math.min(100, hechas / total * 100) + "%";
 }
 function guardarBorrador() {
   if (!abierta) return;
@@ -128,7 +165,7 @@ function registrarSesion(id, fecha, ej, nota, orig) {
   guardar(); nubeReg(reg);
   if (lunesDe(fecha) === lunesDe(hoy())) cargada = id;
   var recs = recordsDe(reg);
-  if (recs.length) aviso(recs.length === 1 ? "Récord en " + recs[0].nombre + ": " + fmt(recs[0].kg, 1) + " kg estimados" : recs.length + " récords nuevos en esta sesión", "trophy");
+  if (recs.length) aviso(recs.length === 1 ? "Récord en " + recs[0].nombre.toLowerCase() + ": " + fmt(recs[0].v, 1) + " " + (recs[0].u === "kg est." ? "kg estimados" : recs[0].u) : recs.length + " récords nuevos en esta sesión", "trophy");
   else aviso("Sesión guardada: " + fechaLarga(fecha).toLowerCase(), "check");
   return reg;
 }
