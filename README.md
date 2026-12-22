@@ -9,17 +9,27 @@ Sin frameworks ni build: se publica tal cual con GitHub Pages desde `main`. Se p
 | Archivo | Qué tiene |
 |---|---|
 | `index.html` | Estructura, íconos (Lucide, licencia ISC) y pantalla de inicio de sesión |
-| `css/estilos.css` | Diseño para celular y PC. Colores por tipo de día: pierna rojo, torso azul, hombros y brazos dorado; verde para lo hecho |
-| `js/plan.js` | El plan: fases, calorías, ejercicios y comidas. Es lo que más se cambia |
-| `js/datos.js` | Utilidades, fechas, almacenamiento, qué toca hoy y fórmulas |
-| `js/graficas.js` | Gráficas de línea con valor al tocar |
-| `js/vistas.js` | Pestañas: Hoy, Rutina, Dieta, Progreso y Guía |
-| `js/sesion.js` | Registro de series, récords y temporizador de descanso |
+| `css/estilos.css` | Diseño para celular y PC. Un color por tipo de día: pierna rojo, torso azul, hombros y brazos dorado. Verde solo para lo hecho |
+| `js/plan.js` | El plan: fases, calorías, ejercicios, músculos y comidas. Es lo que más se cambia |
+| `js/datos.js` | Utilidades, fechas, almacenamiento, qué toca hoy, fórmulas y avisos. No dibuja nada |
+| `js/graficas.js` | Gráficas de línea y de barras, mini líneas, rayas por serie y el disco del inicio |
+| `js/vistas.js` | Piezas comunes, navegación, Rutina, Dieta, Guía y Cuenta |
+| `js/hoy.js` | Hoy: el tablero |
+| `js/progreso.js` | Progreso: Cuerpo, Fuerza, Series y Constancia |
+| `js/sesion.js` | La sesión en el gym: series, borrador, récords y reloj de descanso |
 | `js/nube.js` | Firebase: inicio de sesión con Google y sincronización |
-| `js/eventos.js` | Botones, copias de seguridad y avisos |
+| `js/eventos.js` | Botones, formularios, copias de seguridad y avisos |
 | `js/inicio.js` | Arranque y registro de la app instalable |
 | `sw.js`, `manifest.webmanifest`, `img/` | App instalable y uso sin internet |
 | `fonts/` | Archivo (Google Fonts, licencia OFL), guardada aquí para no depender de internet |
+| `pruebas/` | Pruebas automáticas con datos inventados. La página no las usa |
+
+## Publicar un cambio
+
+1. Subir la versión en dos sitios: `VERSION` en `sw.js` y `?v=` en `index.html`. Así los celulares toman la nueva sin mezclar archivos.
+2. Correr las pruebas: `node pruebas/calculos.js` (solo Node) y `node pruebas/pantalla.js` (necesita Playwright).
+3. No cambiar los `id` de los ejercicios: con ellos se guarda el historial. Los que salen del plan pasan a `PLAN.retirados`.
+4. Cada ejercicio dice en `m` qué músculos cuenta: 1 si es directo y 0.5 si es indirecto. Con eso se calculan solas las series por músculo.
 
 ## Datos
 
@@ -30,9 +40,10 @@ Sin frameworks ni build: se publica tal cual con GitHub Pages desde `main`. Se p
 - Si la página está abierta en dos pestañas, cada una toma los cambios de la otra (evento `storage`).
 - El domingo es descanso, pero si faltaste algún día de la semana queda libre para recuperar (`sugerir` en `js/datos.js`).
 - Cada ejercicio del plan tiene `por`: por qué está y con ese rango, con el estudio que lo respalda. La Guía los junta en "Cada ejercicio y por qué", y `guia.fuentes` lista los estudios con su enlace a PubMed (los enlaces solo se aceptan a pubmed.ncbi.nlm.nih.gov).
-- Si cambias o quitas un ejercicio, deja su `id` en `PLAN.retirados` para que su historial siga en Progreso.
 - `sugerenciaPeso` (en `js/datos.js`): si la vez pasada sobraron 2 o más reps sobre el rango, calcula el peso nuevo con la mejor serie (Epley); si no, sube el salto normal al llegar al tope.
 - El día cambia a las 3 am (`CORTE_DIA` en `js/datos.js`).
 - Sin cuenta, los datos quedan solo en el navegador (`localStorage`, clave `rutina-v1`).
 - Para probar otra fecha: agregar `?fecha=2026-12-01` a la URL.
-- Al cambiar archivos, sube la versión de `CACHE` en `sw.js` para que los equipos instalados tomen la nueva.
+- `datos.metas` guarda la meta de peso y las mejores marcas. Van en la cuenta y no en `plan.js`, porque el código es público: no poner aquí medidas, fotos ni nombre.
+- Peso: la tendencia es el promedio de 7 días. El ajuste de calorías (`ajusteCalorias`) no cuenta la primera semana de cada bloque de definición, que baja agua.
+- Las fotos solo se descargan al abrir Progreso, Cuerpo.
