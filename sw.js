@@ -29,6 +29,8 @@ self.addEventListener("fetch", function (e) {
     return;
   }
   if (url.origin !== self.location.origin) return;
+  /* El panel tiene su propio service worker: aqui no se guarda, para no servir una copia vieja. */
+  if (url.pathname.indexOf(new URL("panel/", self.location.href).pathname) === 0) return;
   var navegar = req.mode === "navigate", opciones = { ignoreSearch: navegar };
   var red = fetch(req).then(function (res) { return guardarEn(CACHE, req, res); });
   e.respondWith(new Promise(function (ok) {

@@ -148,6 +148,7 @@ function pintarGithub() {
   const pub = { publicando: "publicándose", fallo: "falló al publicarse" };
   poner($("#lista-cambios"), !g ? h("p", { class: "nota" }, estado.enLinea ? "Preguntando a GitHub…" : "Sin conexión.")
     : g.error ? h("p", { class: "nota" }, "GitHub no contestó. Los enlaces de abajo siguen funcionando.")
+    : !lista.length ? h("p", { class: "nota" }, "GitHub no entregó los cambios. Se vuelve a intentar solo.")
     : [h("ul", { class: "lista" }, lista.map(r => { const c = r.cambios[0], p = r.publicacion && pub[r.publicacion.estado]; return h("li", {}, h("a", Object.assign({ class: "cambio" }, fuera(GH + r.nombre + "/commits")), h("span", { class: "quien" }, h("b", {}, r.nombre), h("time", { datetime: c.cuando, title: fechaHora(c.cuando) }, haceCuanto(c.cuando))), h("span", {}, c.texto, p ? h("em", { class: r.publicacion.estado }, " (" + p + ")") : null))); })),
       g.copia ? h("p", { class: "nota copia" }, "Leído " + haceCuanto(g.cuando) + ": GitHub no contestó ahora.") : null]);
 }
@@ -158,7 +159,8 @@ function pintarServicios() {
 /* ---------- Tus accesos: solo en este equipo ---------- */
 
 const CLAVE_PROPIOS = "panel-accesos";
-const leerPropios = () => { const l = leerCopia(CLAVE_PROPIOS); return Array.isArray(l) ? l.filter(x => x && x.nombre && enlaceSeguro(x.url)) : []; };
+/* Lo guardado puede venir de otra version o estar danado: solo pasa lo que el formulario aceptaria. */
+const leerPropios = () => { const l = leerCopia(CLAVE_PROPIOS); return (Array.isArray(l) ? l : []).filter(x => x && typeof x.nombre === "string" && x.nombre.trim() && limpiarUrl(x.url)).map(x => ({ nombre: x.nombre.trim(), url: limpiarUrl(x.url) })); };
 function pintarPropios() {
   poner($("#propios"), leerPropios().map((x, i) => h("li", { class: "propio" }, h("a", Object.assign({ class: "renglon" }, fuera(x.url)), h("span", { class: "inicial", "aria-hidden": "true" }, x.nombre.trim()[0].toUpperCase()), h("span", {}, h("b", {}, x.nombre), h("small", {}, new URL(x.url).host))),
     h("button", { class: "quitar", type: "button", "aria-label": "Editar o quitar " + x.nombre, onclick: () => abrirAgregar(i) }, icono("i-ajustes")))));

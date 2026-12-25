@@ -26,7 +26,8 @@ async function revisarPaginas() {
   await Promise.all(ACCESOS.apps.map(async a => {
     let r = await preguntarPagina(a.url);
     if (!r.ok) { await new Promise(listo => setTimeout(listo, 1500)); r = await preguntarPagina(a.url); }
-    if (r.ok) delete caidas[a.id]; else if (estado.enLinea) caidas[a.id] = caidas[a.id] || Date.now();
+    if (navigator.onLine === false) return;                /* se corto la red en medio: no dice nada de la pagina */
+    if (r.ok) delete caidas[a.id]; else caidas[a.id] = caidas[a.id] || Date.now();
     estado.paginas[a.id] = Object.assign(r, { desde: caidas[a.id] || null });
   }));
   guardarCopia("panel-caidas", caidas);
@@ -121,7 +122,7 @@ const LECTORES = {
   async diamante(base, uid, sigue) {
     const [meta, latido] = await Promise.all([leerDiamante(base, "meta"), leerDocumento(base, "diamante/latido")]);
     if (!sigue()) return;
-    if (latido) estado.raspberry = { revisado: latido.datos.revisado, estado: latido.datos.estado };
+    if (latido) estado.raspberry = { revisado: latido.datos.revisado, estado: latido.datos.estado, leido: Date.now() };
     if (!meta) { estado.bases.diamante = { cajones: [], cambiado: null }; return; }
     const m = meta.datos, copia = leerCopia("diamante2:partidas"), igual = copia && m.huellas && copia.h === m.huellas.partidas;
     const partidas = igual ? copia.d : (await leerDiamante(base, "partidas") || {}).datos;
@@ -151,7 +152,10 @@ function parteDelTiempo(e, ahora) {
   ahora = ahora || Date.now();
   const apps = ACCESOS.apps, bases = ACCESOS.bases, caidas = apps.filter(a => e.paginas[a.id] && !e.paginas[a.id].ok), listas = apps.filter(a => e.paginas[a.id]).length === apps.length;
   const abiertas = bases.filter(b => e.candados[b.id] === "abierta"), mudas = bases.filter(b => e.candados[b.id] === "sin-respuesta"), probadas = bases.filter(b => e.candados[b.id]).length === bases.length;
-  const min = e.raspberry && e.raspberry.revisado ? Math.max(0, (ahora - new Date(e.raspberry.revisado)) / 60000) : null, callada = min !== null && min > RASPBERRY.aviso, sinDatos = !callada && e.raspberry && e.raspberry.estado && e.raspberry.estado !== "ok";
+  /* La edad se mide contra el momento en que se leyo: si la pestaña estuvo dormida, lo viejo es
+     la lectura y no la Raspberry. Una lectura de hace mas de 10 minutos no se usa. */
+  const leido = e.raspberry && e.raspberry.leido || ahora, fresca = ahora - leido < 600000;
+  const min = fresca && e.raspberry && e.raspberry.revisado ? Math.max(0, (leido - new Date(e.raspberry.revisado)) / 60000) : null, callada = min !== null && min > RASPBERRY.aviso, sinDatos = fresca && !callada && e.raspberry && e.raspberry.estado && e.raspberry.estado !== "ok";
   const falla = (e.github && !e.github.copia && e.github.repos || []).find(r => r.publicacion && r.publicacion.estado === "fallo"), servicio = ["github", "firebase"].find(s => e.servicios[s] && !e.servicios[s].ok);
   const cuantas = (n, una, varias) => n === 1 ? una : varias;
   /* Si no contesta nada de nada, ni GitHub ni Firebase, lo que falla es la red de aqui. */

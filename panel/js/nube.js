@@ -8,7 +8,7 @@
      cada base. No se carga el SDK de Firestore para no tocar la copia sin
      internet que guardan las apps. */
 const SDK_FIREBASE = "https://www.gstatic.com/firebasejs/12.9.0/";
-const nube = { sdk: null, cargando: null, sesiones: {}, avisar: () => {} };
+const nube = { sdk: null, cargando: null, intentos: 0, sesiones: {}, avisar: () => {} };
 const sesionDe = id => nube.sesiones[id] || { estado: "cargando", usuario: null };
 const baseDe = id => ACCESOS.bases.find(b => b.id === id);
 
@@ -39,13 +39,15 @@ function haySesionGuardada(base) {
 function cargarNube() {
   if (nube.cargando) return nube.cargando;
   nube.cargando = (async () => {
-    const [app, auth] = await Promise.all([import(SDK_FIREBASE + "firebase-app.js"), import(SDK_FIREBASE + "firebase-auth.js")]);
+    /* Tras un intento fallido el navegador recuerda el error de esa direccion: la siguiente vez se pide con otra. */
+    const otra = nube.intentos++ ? "?i=" + nube.intentos : "";
+    const [app, auth] = await Promise.all([import(SDK_FIREBASE + "firebase-app.js"), import(SDK_FIREBASE + "firebase-auth.js" + otra)]);
     nube.sdk = auth;
     await Promise.all(ACCESOS.bases.map(async b => {
       const con = await haySesionGuardada(b), opciones = { persistence: [auth.indexedDBLocalPersistence, auth.browserLocalPersistence] };
       if (!con) opciones.popupRedirectResolver = auth.browserPopupRedirectResolver;
       const x = nube.sesiones[b.id] = { estado: "cargando", usuario: null, auth: auth.initializeAuth(app.initializeApp(b.config, b.app || undefined), opciones) };
-      auth.onAuthStateChanged(x.auth, u => { x.usuario = u || null; x.estado = u ? "dentro" : "fuera"; nube.avisar(b.id); });
+      x.lista = new Promise(ok => auth.onAuthStateChanged(x.auth, u => { x.usuario = u || null; x.estado = u ? "dentro" : "fuera"; ok(); nube.avisar(b.id); }));
     }));
   })().catch(e => {
     nube.cargando = null;
@@ -58,6 +60,8 @@ function cargarNube() {
 /* Devuelve null si se entro (o se cerro la ventana), o un mensaje para mostrar. */
 async function entrar(id) {
   try { await cargarNube(); } catch (e) { return "No hay conexión con Google. Revisa tu internet y toca otra vez."; }
+  /* Recien conectado puede que la sesion ya exista: entonces no hace falta la ventana de Google. */
+  if (sesionDe(id).estado === "cargando") { await sesionDe(id).lista; if (sesionDe(id).usuario) return null; }
   const proveedor = new nube.sdk.GoogleAuthProvider(), otra = Object.values(nube.sesiones).find(x => x.usuario && x.usuario.email);
   if (otra) proveedor.setCustomParameters({ login_hint: otra.usuario.email });
   try {
@@ -88,9 +92,9 @@ async function pedirBase(base, ruta, cuerpo) {
   const x = sesionDe(base.id);
   if (!x.usuario) throw Object.assign(new Error("Sin sesión"), { codigo: "sesion" });
   for (let intento = 0; ; intento++) {
-    const token = await x.usuario.getIdToken(intento > 0);
     let r;
     try {
+      const token = await x.usuario.getIdToken(intento > 0);
       r = await fetch(raizRest(base) + ruta, {
         method: cuerpo ? "POST" : "GET", body: cuerpo ? JSON.stringify(cuerpo) : undefined, signal: AbortSignal.timeout(25000),
         headers: Object.assign({ Authorization: "Bearer " + token }, cuerpo ? { "Content-Type": "application/json" } : {})
@@ -135,13 +139,18 @@ async function contar(base, ruta) {
   return n ? Number(n.integerValue) : 0;
 }
 
-/* Pregunta sin sesion, a proposito: si la base esta cerrada responde 403. Un 200
-   significa que cualquiera en internet puede leerla. */
-async function probarCandado(base) {
+/* Pregunta sin sesion, a proposito: si la base esta cerrada responde 403. Un 200, o
+   "ese documento no existe", significa que las reglas dejaron pasar a un desconocido. */
+async function probarRuta(base, ruta) {
   try {
-    const r = await fetch(raizRest(base) + "/" + rutaRest(base.candado) + "?pageSize=1", { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(12000) });
-    return r.status === 403 || r.status === 401 ? "cerrada" : r.ok ? "abierta" : "sin-respuesta";
+    const r = await fetch(raizRest(base) + "/" + rutaRest(ruta) + "?pageSize=1", { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(12000) });
+    if (r.status === 403 || r.status === 401) return "cerrada";
+    return r.ok || r.status === 404 && /Document "/.test(await r.text()) ? "abierta" : "sin-respuesta";
   } catch (e) { return "sin-respuesta"; }
+}
+async function probarCandado(base) {
+  const r = await Promise.all(base.candado.map(ruta => probarRuta(base, ruta)));
+  return ["abierta", "sin-respuesta"].find(x => r.includes(x)) || "cerrada";
 }
 
 /* ---------- De Firestore a datos normales ---------- */

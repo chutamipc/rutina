@@ -321,7 +321,7 @@ void main(){
       uCapa: [cp[0], cp[1], k.cobertura, cp[2]], uOpt: [k.sigma, .5, .16, 38], uViento: [semilla * 7.31, 0, semilla * 3.77], uClaro: E.claro, uAbre: k.claro ?? .96, uTorre: torres.flat(), uRayoP: [(E.ancla + 190 * (W > 700 ? 1 : .6) - W / 2) / E.U / 1.6 * 13, 2.5, 13] };
     for (let i = 0; i < muestras; i++) for (let f = 0; f < franjas; f++) {
       hacia(T.nub); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, Math.floor(h * f / franjas), w, Math.ceil(h / franjas) + 1); gl.enable(gl.BLEND); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); gl.blendColor(0, 0, 0, 1 / (i + 1));
-      usar(P.nubes, { ...v, uJit: i }); tri(); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); yield;
+      usar(P.nubes, { ...v, uJit: i }); tri(); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); yield f === franjas - 1;
     }
   }
 
@@ -343,7 +343,8 @@ void main(){
     /* tres nitideces: la que se dobla en el canto, la intermedia y la de la cara */
     const cad = [[T.esc, "m1", 2, .9], ["m1", "b1", 4, 1.35], ["b1", "b2", 8, 1.5]];
     for (const [de, a, div, s] of cad) { const o = typeof de === "string" ? T[de] : de, w = Math.max(8, Math.round(W / div)), h = Math.max(8, Math.round(H / div)); T[a + "x"] = textura(w, h, gl.SRGB8_ALPHA8, T[a + "x"]); T[a] = textura(w, h, gl.SRGB8_ALPHA8, T[a]); hacia(T[a + "x"]); usar(P.gauss, { uT: o.t, uPaso: [1 / w, 0], uS: s }); tri(); hacia(T[a]); usar(P.gauss, { uT: T[a + "x"].t, uPaso: [0, 1 / h], uS: s }); tri(); }
-    /* al lienzo visible */
+  }
+  function mostrarEscena() {
     const aw = T.esc.w, ah = T.esc.h; asegurarTaller(aw, ah); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, aw, ah); usar(P.copia, { uT: T.esc.t, uCod: 1 }); tri();
     if (lienzo.width !== aw || lienzo.height !== ah) { lienzo.width = aw; lienzo.height = ah; } ctx.drawImage(taller, 0, taller.height - ah, aw, ah, 0, 0, aw, ah);
   }
@@ -404,14 +405,24 @@ void main(){
     /* Preparar WebGL detiene la pagina un momento: primero se dibuja lo que se puede tocar. */
     if (!probado) { await cuadro(); await cuadro(); encenderUnaVez(); if (mio !== turno) return; }
     if (!gl) { vestir(S); return; }
-    /* Si varios cuadros seguidos tardan demasiado, el equipo no puede: se deja el cielo ya pintado. */
-    let antes = 0, pesados = 0;
-    for (const _ of pintarNubes(S, CELULAR ? 5 : 8, CELULAR ? 10 : 6)) {
-      const t = await cuadro(); if (mio !== turno || !gl) return;
-      pesados = antes && t - antes > 220 && t - antes < 4000 ? pesados + 1 : 0; antes = t;
-      if (pesados > 2 && !FORZAR) { console.warn("Este equipo dibuja el cielo muy lento: se usa el ya pintado."); raiz.dataset.foto = "si"; respaldo(); return; }
+    /* Se espera a que la tarjeta grafica termine cada franja. Si es muy lenta se deja el cielo ya
+       pintado; si es algo lenta, se conforma con menos muestras (salen nubes con un poco mas de grano). */
+    const inicio = performance.now(); let franjas = 0, pesadas = 0;
+    for (const completa of pintarNubes(S, CELULAR ? 5 : 8, CELULAR ? 10 : 6)) {
+      const ms = await terminar(); if (mio !== turno || !gl) return;
+      franjas++; pesadas = ms > 240 ? pesadas + 1 : 0;
+      if (FORZAR) continue;
+      if (pesadas > 2 || franjas > 5 && performance.now() - inicio > 9000) { console.warn("Este equipo dibuja el cielo muy lento: se usa el ya pintado."); raiz.dataset.foto = "si"; respaldo(); return; }
+      if (completa && performance.now() - inicio > 3500) break;
     }
-    pintarCiudad(S); vestir(S); pintarEscena(S); escena = S; listo = true; raiz.dataset.motor = "gl"; pintarPiezas();
+    pintarCiudad(S); pintarEscena(S); await terminar(); if (mio !== turno || !gl) return;
+    vestir(S); mostrarEscena(); escena = S; listo = true; raiz.dataset.motor = "gl"; pintarPiezas();
+  }
+  /* Espera, sin detener la pagina, a que se termine lo que se pidio dibujar. Devuelve cuantos ms tardo. */
+  async function terminar() {
+    const aqui = gl, s = aqui.fenceSync(aqui.SYNC_GPU_COMMANDS_COMPLETE, 0), t = performance.now(); aqui.flush();
+    do { await cuadro(); } while (aqui === gl && !aqui.isContextLost() && aqui.getSyncParameter(s, aqui.SYNC_STATUS) !== aqui.SIGNALED && performance.now() - t < 5000);
+    aqui.deleteSync(s); return performance.now() - t;
   }
   function respaldo() { gl = null; listo = false; raiz.dataset.motor = "css"; if (actual) vestir(componer(actual.hora, actual.clima, actual.fecha)); }
 

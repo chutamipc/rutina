@@ -41,6 +41,7 @@ function calculos() {
   prueba("Una base abierta es lo mas grave", p.clima === "caido" && /abierta/.test(p.titulo) && /rutina-9572d\/firestore\/rules$/.test(p.remedios[0].url), p);
   p = parte(`{ raspberry: { revisado: new Date(${AHORA} - 200 * 6e4), estado: "ok" } }`);
   prueba("Raspberry callada: nublado", p.clima === "aviso" && p.pieza === "diamante" && /desde hace 3 h/.test(p.detalle) && /encendida/.test(p.detalle), p);
+  prueba("Pestaña dormida: no culpa a la Raspberry por una lectura vieja", (x => x.clima === "bien" && x.revisa.length === 2)(parte(`{ raspberry: { revisado: new Date(${AHORA} - 69 * 6e4), leido: ${AHORA} - 65 * 6e4, estado: "ok" } }`)));
   prueba("Raspberry sin partidas: nublado", parte(`{ raspberry: { revisado: new Date(${AHORA}), estado: "sin_datos" } }`).clima === "aviso");
   prueba("Publicacion fallida: nublado", /de rutina falló/.test(parte(`{ github: { repos: [{ nombre: "rutina", publicacion: { estado: "fallo", url: "https://github.com/x" } }] } }`).detalle));
   prueba("GitHub con problemas: nublado y no es culpa tuya", /No depende de ti/.test(parte(`{ servicios: { github: { ok: false, que: "Pages" } } }`).detalle));
@@ -83,7 +84,7 @@ async function pantalla(solo) {
       prueba("Un texto de GitHub con codigo se ve como texto", await p.locator("#cambios img").count() === 0 && /<img src=x/.test(await txt(p, "#lista-cambios")));
       prueba("Un repo nuevo aparece solo", /nuevo-proyecto/.test(await txt(p, "#repos")));
       prueba("Solo lee: ni una escritura", p.s.pedidos.every(x => /^GET|:run(Query|AggregationQuery)/.test(x)), p.s.pedidos);
-      prueba("No baja las fotos para contarlas", !p.s.pedidos.some(x => /^GET .*fotos/.test(x)));
+      prueba("No baja las fotos para contarlas", !p.s.pedidos.some(x => /^GET .*u1.fotos/.test(x)));
       prueba("Nada sale a otros sitios", p.s.fuera.length === 0, p.s.fuera);
       const e = await p.$$eval("a[href]", l => l.map(a => [a.getAttribute("href"), a.target, a.rel])); prueba("Los enlaces de afuera abren aparte y sin dar acceso a esta pagina", e.filter(x => /^https:/.test(x[0])).every(x => x[1] === "_blank" && /noopener/.test(x[2])) && e.length > 35, e.length);
       prueba("Nada se sale a lo ancho", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -91,7 +92,7 @@ async function pantalla(solo) {
     async sinSesion() {
       const p = await abrir({ ancho: 390 });
       prueba("Sin sesion ofrece entrar en cada app", await listo(p, () => document.querySelector("#vivo-rutina button") && document.querySelector("#vivo-diamante button")));
-      prueba("Sin sesion no pide datos, solo prueba el candado", p.s.pedidos.length === 2 && /Cerradas con llave/.test(await txt(p, "#llave")), p.s.pedidos);
+      prueba("Sin sesion no pide datos, solo prueba el candado", p.s.pedidos.length === 7 && p.s.pedidos.every(x => /^GET .*pageSize=1$/.test(x)) && /Cerradas con llave/.test(await txt(p, "#llave")), p.s.pedidos);
       await p.click("#vivo-rutina button"); prueba("Al entrar aparecen los datos", await listo(p, () => /21\s*sesiones/.test(document.querySelector("#puerta-rutina").innerText) && /Hoy toca/.test(document.querySelector("#vivo-rutina").textContent)));
       await p.click("#vivo-diamante button"); prueba("La segunda base sugiere el mismo correo", await listo(p, () => SDKP.pista && SDKP.pista.login_hint === "prueba@ejemplo.com"));
       prueba("Cabe en el celular", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth) && await p.evaluate(() => [...document.querySelectorAll("a, button")].filter(x => { const r = x.getBoundingClientRect(); return r.width && !x.closest("dialog, .saltar") && r.height < 43; }).length) === 0, await p.evaluate(() => [...document.querySelectorAll("a, button")].filter(x => { const r = x.getBoundingClientRect(); return r.width && !x.closest("dialog, .saltar") && r.height < 43; }).map(x => x.className + " " + x.getBoundingClientRect().height)));
@@ -126,14 +127,21 @@ async function pantalla(solo) {
       await p.click("#visor-camino button"); await p.fill('.barra-tabla input', "pb"); prueba("El filtro no pierde el teclado", /4 filas de 21|\d filas de 21/.test(await txt(p, ".barra-tabla")) && await p.evaluate(() => document.activeElement.type) === "search", await txt(p, ".barra-tabla"));
       await p.click('#visor-cajones button:has-text("Peso")'); await p.waitForSelector('#visor th button[data-k="valor"]'); await p.click('#visor th button[data-k="valor"]');
       const col = await p.$$eval("#visor tbody td:nth-child(2)", l => l.map(x => +x.textContent)); prueba("Ordena por numero al tocar la columna", col.length > 5 && col.every((x, i) => !i || col[i - 1] >= x), col);
-      await p.click('#visor-cajones button:has-text("Fotos")'); await p.waitForSelector("#visor tbody tr"); prueba("Las fotos se listan sin bajarlas", p.s.pedidos.filter(x => /fotos/.test(x) && /^GET/.test(x)).every(x => /mask/.test(x)) && await p.locator("#visor img.foto").count() === 0);
+      await p.click('#visor-cajones button:has-text("Fotos")'); await p.waitForSelector("#visor tbody tr"); prueba("Las fotos se listan sin bajarlas", p.s.pedidos.filter(x => /u1.*fotos/.test(x) && /^GET/.test(x)).every(x => /mask/.test(x)) && await p.locator("#visor img.foto").count() === 0);
       await p.click("#visor tbody tr"); prueba("La foto se baja al tocarla", await p.waitForSelector("#visor img.foto", { timeout: 4000 }).then(() => true, () => false));
       await p.click('#visor-bases button:has-text("Diamante+")'); await p.waitForSelector("#visor tbody tr"); await p.click("#visor tbody tr"); prueba("Una partida abre su detalle", await listo(p, () => /rondas_detalle/.test(document.querySelector("#visor-cuerpo").textContent)));
       await p.click('#visor-cajones button:has-text("Estadísticas")'); prueba("Junta los documentos partidos", await listo(p, () => /comparacion/.test(document.querySelector("#visor-cuerpo").textContent)));
       await p.click('#visor-acciones button:has-text("JSON")'); prueba("Se ve como JSON", /"comparacion"/.test(await txt(p, "#visor pre"))); await p.click('#visor-acciones button:has-text("Copiar")'); prueba("Copiar copia el JSON", await listo(p, () => /Copiado/.test(document.querySelector("#aviso").textContent)) && /"rr"/.test(await p.evaluate(() => navigator.clipboard.readText())));
       await p.click('#visor-cajones button:has-text("Clips")'); prueba("Vacio: lo explica", await listo(p, () => document.querySelector("#visor .ficha, #visor .hueco")));
       await p.click(".cuenta .enlace"); prueba("Cerrar sesion borra lo que se veia, tambien en el tablero", await listo(p, () => /Entra con Google/.test(document.querySelector("#visor-cuerpo").textContent) && !/Diamante 2|10\s*partidas/.test(document.querySelector("#tablero").innerText) && !/Raspberry/.test(document.querySelector("#revisiones").textContent)));
+      await p.click('#visor-cuerpo button'); await p.waitForSelector("#visor tbody tr, #visor .ficha"); await p.click('#visor-cajones button:has-text("Partidas")'); await p.waitForSelector("#visor tbody tr");
+      prueba("El teclado no pierde el foco al cambiar de cajon", await p.evaluate(() => document.activeElement.textContent) === "Partidas"); await p.focus("#visor tbody .fila-abrir"); await p.keyboard.press("Enter");
+      await listo(p, () => /rondas_detalle/.test(document.querySelector("#visor-cuerpo").textContent)); prueba("Ni al entrar en una fila", await listo(p, () => document.activeElement === document.querySelector("#visor-camino b")));
       await p.click("#visor [data-cerrar]"); prueba("Al cerrar vuelve la direccion limpia", await listo(p, () => !document.querySelector("dialog[open]") && !location.hash));
+      await p.evaluate(() => salir("diamante")); prueba("Cerrar sesion limpia el visor aunque este cerrado", await listo(p, () => !document.querySelector("#visor-cuerpo tr, #visor-cuerpo dt") && !/@/.test(document.querySelector("#visor-cuenta").textContent) && ![...visor.memoria.keys()].some(k => /^diamante/.test(k))));
+      const l = await abrir({ dentro: AMBAS, espera: DATOS }); await l.evaluate(() => { const f = fetch; globalThis.fetch = async (...a) => { const r = await f(...a); if (/principal/.test(a[0])) await new Promise(ok => { globalThis.soltar = ok; }); return r; }; }); await l.evaluate(() => abrirVisor("rutina", "peso")); await listo(l, () => globalThis.soltar);
+      await l.evaluate(async () => { await salir("rutina"); soltar(); await new Promise(ok => setTimeout(ok, 200)); }); prueba("Una respuesta tardia no revive datos de la cuenta anterior", await l.evaluate(() => !visor.memoria.size && !document.querySelector("#visor-cuerpo tr") && !/21/.test(document.querySelector("#puerta-rutina").textContent)));
+      const b = await abrir({ dentro: AMBAS, espera: DATOS, ancho: 740, alto: 360 }); await b.evaluate(() => abrirVisor("diamante", "partidas")); await b.waitForSelector("#visor tbody tr"); prueba("En pantallas bajas se llega a la tabla", await b.evaluate(() => { document.querySelector("#visor tbody tr").scrollIntoView(); const r = document.querySelector("#visor tbody tr").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
       const q = await abrir({ dentro: AMBAS, ancho: 390, ancla: "#datos/diamante/rango" }); prueba("Un enlace directo abre su cajon", await listo(q, () => /partidas_total/.test(document.querySelector("#visor-cuerpo").textContent)) && await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await q.goBack(); prueba("El boton atras cierra la ventana", await listo(q, () => !document.querySelector("dialog[open]")));
     },
@@ -149,9 +157,28 @@ async function pantalla(solo) {
       await p.fill("#agregar-url", "nas.local:5001"); await p.click('#agregar button[type="submit"]'); prueba("Agrega un acceso propio, solo en el equipo", await p.getAttribute("#propios a", "href") === "https://nas.local:5001/" && /<b>Mi NAS<\/b>/.test(await txt(p, "#propios")));
       await listo(p, () => !location.hash); await p.reload(); prueba("Y sigue ahi al recargar", await p.waitForSelector("#propios a").then(() => true)); await p.click("#propios .quitar"); await p.click("#agregar-quitar"); prueba("Se puede quitar", await p.locator("#propios a").count() === 0);
     },
+    async cortes() {
+      /* Se abre sin red con sesion guardada y la red vuelve: todo se recupera solo. */
+      const p = await abrir({ dentro: AMBAS, simula: { sinSdk: true }, espera: () => /Sin conexión con Google/.test(document.querySelector("#puerta-rutina").textContent) });
+      p.s.sinSdk = false; await p.evaluate(() => actualizar()); prueba("Si Firebase no cargo, se reintenta solo", await listo(p, DATOS));
+      const q = await abrir({ dentro: AMBAS, espera: DATOS }), titulos = q.evaluate(() => new Promise(ok => { const l = []; new MutationObserver(() => l.push(document.querySelector("#estado").textContent)).observe(document.querySelector("#estado"), { childList: true, characterData: true, subtree: true }); setTimeout(() => ok(l), 5200); }));
+      await q.context().setOffline(true); await q.waitForTimeout(1500); await q.context().setOffline(false); const t = await titulos; prueba("Un corte corto no anuncia una caida falsa", t.some(x => /Sin internet/.test(x)) && !t.some(x => /Tormenta/.test(x)), t);
+      const d = semilla("2026-12-21"); d.pendientes = [{ t: "reg", n: "a", reg: { fecha: "2026-12-22", sesion: "TA", ej: { "remo-barra-t": [{ kg: 50, reps: 7 }] }, nota: "" } }];
+      const r = await abrir({ dentro: AMBAS, espera: DATOS, local: { "rutina-v1": d } }); prueba("Cuenta lo anotado que aun no sube", await listo(r, () => /Torso A, hecha hoy/.test(document.querySelector("#vivo-rutina").textContent)) && /2 de 6/.test(await txt(r, "#vivo-rutina")), await txt(r, "#vivo-rutina"));
+      const v = await abrir({ dentro: AMBAS, espera: DATOS });
+      await v.evaluate(() => { abrirVisor("rutina", "sesiones"); }); await v.waitForSelector("#visor tbody tr"); await v.evaluate(() => { visor.doc.siguiente = "5"; const f = fetch; globalThis.fetch = async (...a) => { const x = await f(...a); if (/pageToken/.test(a[0])) await new Promise(ok => { globalThis.soltar = ok; }); return x; }; cargarMas(); return elegirCajon("peso"); }); await listo(v, () => globalThis.soltar);
+      await v.evaluate(async () => { soltar(); await new Promise(ok => setTimeout(ok, 250)); }); prueba("Cargar mas no se mete en otro cajon", /15 filas/.test(await txt(v, ".barra-tabla")), await txt(v, ".barra-tabla"));
+    },
+    async guardado() {
+      const p = await abrir({ ancho: 390, local: { "panel-accesos": [{ nombre: " ", url: "https://a.b" }, { nombre: 5, url: "https://a.b" }, { nombre: "x", url: "foo bar" }, { nombre: "X", url: "javascript:alert(1)" }, null, { nombre: "F".repeat(60), url: "https://" + "largo".repeat(11) + ".southcentralus.cloudapp.azure.com/" }], "panel-github": { cuando: 9e15, repos: [null] } } });
+      const g = await listo(p, () => /Tablero nuevo/.test(document.querySelector("#lista-cambios").textContent)); prueba("Datos guardados danados no rompen el panel", /despejado/.test(await txt(p, "#estado")) && await p.locator("#propios li").count() === 1 && g, [await txt(p, "#estado"), await p.locator("#propios li").count(), await txt(p, "#lista-cambios")]);
+      prueba("Un nombre y una direccion larguisimos no ensanchan la pagina", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".quitar").getBoundingClientRect().right < innerWidth));
+    },
     async sinInternet() {
-      const p = await abrir({ sw: true }); await p.evaluate(async () => { await navigator.serviceWorker.ready; const c = await caches.open("diamante-201"); await c.put("/x", new Response("x")); }); await listo(p, () => navigator.serviceWorker.controller); p.srv.cerrar(); p.s.sinRed = true; await p.context().setOffline(true);
+      const p = await abrir({ sw: true }); await p.evaluate(async () => { await navigator.serviceWorker.ready; const c = await caches.open("diamante-201"); await c.put("/x", new Response("x")); const r = await caches.open("aaa-otra"); await r.put(location.pathname, new Response("COPIA VIEJA", { headers: { "Content-Type": "text/html" } })); }); await listo(p, () => navigator.serviceWorker.controller); { const o = await p.context().newPage(); await o.goto(p.srv.url + "/rutina/panel/img/icono-192.png"); await o.close(); } p.srv.cerrar(); p.s.sinRed = true; await p.context().setOffline(true);
+      await p.evaluate(d => { localStorage.setItem("rutina-v1", JSON.stringify(d)); }, semilla("2026-12-21"));
       await p.reload().catch(() => 0); prueba("Abre sin internet", await listo(p, () => /Sin internet/.test(document.querySelector("#estado").textContent) && document.querySelectorAll(".pieza").length > 8));
+      prueba("Sin internet muestra lo guardado en el equipo", await listo(p, () => /Hoy toca Torso A/.test(document.querySelector("#vivo-rutina").textContent)));
       prueba("Y no toca las copias de las otras apps", await p.evaluate(async () => (await caches.keys()).includes("diamante-201")));
     }
   };

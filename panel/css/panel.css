@@ -11,7 +11,7 @@
   --suave: cubic-bezier(.2, .7, .2, 1);
 }
 :root[data-tono="claro"] { color-scheme: light; --boton: rgba(255, 255, 255, .38); --boton-2: rgba(255, 255, 255, .6); --brillo: rgba(255, 255, 255, .95); --contra: rgba(var(--sombra), .2); --ranura: rgba(var(--sombra), .17); --ranura-luz: rgba(255, 255, 255, .6); --lleno: var(--tinta); --lleno-tinta: #fff; --hueco: rgba(var(--sombra), .1); }
-:root[data-tono="ahumado"] { color-scheme: dark; --boton: rgba(255, 255, 255, .1); --boton-2: rgba(255, 255, 255, .17); --brillo: rgba(255, 255, 255, .5); --contra: rgba(0, 0, 0, .34); --ranura: rgba(0, 0, 0, .34); --ranura-luz: rgba(255, 255, 255, .11); --lleno: var(--tinta); --lleno-tinta: #17112a; --hueco: rgba(0, 0, 0, .24); }
+:root[data-tono="ahumado"] { color-scheme: dark; --boton: rgba(255, 255, 255, .08); --boton-2: rgba(255, 255, 255, .15); --brillo: rgba(255, 255, 255, .5); --contra: rgba(0, 0, 0, .34); --ranura: rgba(0, 0, 0, .34); --ranura-luz: rgba(255, 255, 255, .11); --lleno: var(--tinta); --lleno-tinta: #17112a; --hueco: rgba(0, 0, 0, .24); }
 
 /* Botones que van directo sobre el cielo: se oscurecen con letra clara y se aclaran con letra oscura. */
 :root { --sobre-cielo: rgba(var(--sombra), .46); --sobre-cielo-2: rgba(var(--sombra), .62); }
@@ -140,17 +140,17 @@ h3 { font-size: 16.5px; line-height: 1.2; font-stretch: 106%; letter-spacing: -.
 .fila h3 { margin-bottom: 8px; }
 .teclas { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; } .t4 { grid-template-columns: repeat(4, 1fr); }
 .tecla { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 60px; border-radius: 14px; font-size: 12.5px; line-height: 1.1; font-weight: 600; }
-.lista { display: grid; gap: 2px; margin: 0 -10px; }
+.lista { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0 -10px; }
 .renglon, .cambio { border-radius: 14px; transition: background-color .16s ease; }
 .renglon { display: flex; align-items: center; gap: 13px; min-height: 54px; padding: 6px 10px; }
 .renglon b, .cambio b { font-weight: 600; font-size: 16px; } .renglon small { display: block; font-size: 14.5px; line-height: 1.25; color: var(--tinta-2); }
 .agrega { width: 100%; margin-top: 12px; }
-.propio { display: flex; align-items: center; } .propio .renglon { flex: 1; min-width: 0; } .propio b, .propio small { overflow: hidden; text-overflow: ellipsis; }
+.propio { display: flex; align-items: center; min-width: 0; } .propio .renglon { flex: 1; min-width: 0; } .propio .renglon > span:last-child { flex: 1; min-width: 0; } .propio b, .propio small { display: block; overflow: hidden; text-overflow: ellipsis; }
 .inicial { display: grid; place-items: center; width: 24px; height: 24px; margin-left: -1px; flex: none; border-radius: 8px; background: var(--boton-2); font-size: 14px; font-weight: 700; line-height: 1; }
 .quitar { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 12px; color: var(--tinta-2); } .quitar .ico { width: 19px; height: 19px; }
 #propios:not(:empty) { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--ranura); }
-.cambio { display: block; padding: 9px 10px; line-height: 1.34; font-size: 15px; color: var(--tinta-2); }
-.quien { display: flex; justify-content: space-between; gap: 10px; color: var(--tinta); } .quien time { font-size: 14.5px; color: var(--tinta-2); font-weight: 500; white-space: nowrap; }
+.cambio { display: block; overflow-wrap: anywhere; padding: 9px 10px; line-height: 1.34; font-size: 15px; color: var(--tinta-2); }
+.quien { display: flex; justify-content: space-between; gap: 10px; color: var(--tinta); } .quien b { min-width: 0; } .quien time { font-size: 14.5px; color: var(--tinta-2); font-weight: 500; white-space: nowrap; }
 .cambio em { font-style: normal; font-weight: 600; color: var(--tinta); } .copia { padding: 6px 10px 0; }
 
 /* ---------- tablet y ventana angosta: dos columnas ---------- */
@@ -228,6 +228,12 @@ h3 { font-size: 16.5px; line-height: 1.2; font-stretch: 106%; letter-spacing: -.
 .ventana .dentro { padding: 16px; }
 .ventana .titulo { margin-bottom: 12px; }
 .ventana .redondo { color: var(--tinta); background: var(--boton); width: 44px; height: 44px; flex: none; }
+/* Pantallas bajas (celular acostado, teclado abierto, mucho zoom): se desplaza la ventana entera. */
+#agregar .dentro { max-height: calc(100dvh - 20px); overflow-y: auto; }
+@media (max-height: 560px) {
+  .ventana-grande .dentro { overflow-y: auto; border-radius: inherit; } .ventana-grande .visor { flex: none; grid-template-rows: auto; } .cuerpo-doc { flex: none; overflow: visible; } .zona .tabla { max-height: 78vh; }
+  .vista-zona { min-height: 260px; } .datos-doc { display: none; }
+}
 .ventana-alta { inset: max(12px, env(safe-area-inset-top)) 0 auto; margin: 0 auto; }
 .ventana-grande { width: min(100% - 16px, 1320px); height: min(100dvh - 16px, 900px); }
 .ventana-grande > .pieza { height: 100%; } .ventana-grande .dentro { min-height: 0; }
@@ -316,6 +322,9 @@ form { display: grid; gap: 12px; } label { display: grid; gap: 6px; font-size: 1
 @media (max-width: 1199px) { :root[data-foto] #cielo { background-size: auto 100%; background-position: 1% 100%; } }
 /* Un velo suave detras del texto que va sobre el cielo (con WebGL lo hace el propio cielo). */
 :root[data-motor="css"] .mirador { isolation: isolate; }
+/* Las ventanas oscurecen lo de atras: su vidrio va mas lleno para que la letra no pierda contraste. */
+:root[data-motor="css"][data-tono="claro"] .ventana .lente { background: linear-gradient(rgba(255, 255, 255, .84), rgba(255, 255, 255, .78)); }
+:root[data-foto] .mirador::before { opacity: .55; }
 :root[data-motor="css"] .mirador::before { content: ""; position: absolute; z-index: -1; left: -70px; right: -50px; top: 10px; height: 640px; max-height: 92vh; background: radial-gradient(closest-side, var(--cenit), color-mix(in srgb, var(--cenit) 78%, transparent) 60%, transparent); pointer-events: none; }
 :root[data-motor="css"][data-letra="oscura"] .mirador::before { background: radial-gradient(closest-side, rgba(255, 255, 255, .5), rgba(255, 255, 255, .4) 55%, transparent); }
 @media (max-width: 1199px) { :root[data-motor="css"] .mirador { position: relative; } :root[data-motor="css"] .mirador::before { left: -60px; right: -60px; top: -60px; height: 300px; } }

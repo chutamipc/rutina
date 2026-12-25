@@ -20,8 +20,11 @@ function mostrarTodo() { const p = parteDelTiempo(estado); pintarParte(p); retur
 
 /* Una vuelta completa: paginas, candados, servicios, GitHub y bases con sesion. */
 async function actualizar(forzar) {
-  ultimaVuelta = Date.now(); estado.enLinea = navigator.onLine !== false;
-  if (!estado.enLinea) { pintarCielo(mostrarTodo()); return; }
+  const volvio = !estado.enLinea; ultimaVuelta = Date.now(); estado.enLinea = navigator.onLine !== false;
+  if (!estado.enLinea) { pintarCielo(mostrarTodo()); resumenLocal(); return; }
+  /* Tras un corte no se saca ninguna conclusion con lo que se sabia antes. */
+  if (volvio) { estado.paginas = {}; estado.candados = {}; }
+  if (cielo.abierto && !nube.cargando) cargarNube().catch(() => { /* sigue sin red: se intenta en la proxima vuelta */ });
   const listo = () => { pintarCielo(mostrarTodo()); };
   await Promise.all([
     Promise.all([revisarPaginas(), revisarCandados().then(pintarBases)]).then(listo),
@@ -54,13 +57,16 @@ function abrirDesdeAncla(ancla) {
 async function arrancar() {
   Cielo.iniciar(); Cielo.vestir({ hora: horaDelCielo(), clima: climaDe(parteDelTiempo(estado)) });
   armarTablero(); prepararVentanas(); $$("[data-vidrio]").forEach(Cielo.registrar); pintarParte(parteDelTiempo(estado));
+  const cuentas = {};
   nube.avisar = id => {
-    const x = sesionDe(id); pintarBases(); if (id === "rutina") pintarRutina(); else pintarDiamante();
-    if ($("#visor").open && visor.base === id) { pintarLado(); elegirCajon(visor.cajon); }
-    if (x.usuario) { alLeerBase(id); return; }
+    const x = sesionDe(id), uid = x.usuario ? x.usuario.uid : null;
+    /* Se cerro la sesion o entro otra cuenta: primero se borra todo lo de la anterior. */
+    if (cuentas[id] && cuentas[id] !== uid) { vaciarVisor(id); delete estado.bases[id]; if (id === "diamante") { estado.raspberry = null; estado.diamante = null; } else estado.rutina = null; }
+    cuentas[id] = uid; pintarBases(); if (id === "rutina") pintarRutina(); else pintarDiamante();
+    if (x.usuario) { alLeerBase(id); if ($("#visor").open && visor.base === id) { pintarLado(); elegirCajon(visor.cajon); } return; }
     if (x.estado !== "fuera") return;
     /* Sin sesion no queda a la vista nada que venga de la nube. */
-    visor.memoria.clear(); delete estado.bases[id];
+    vaciarVisor(id); delete estado.bases[id]; if ($("#visor").open && visor.base === id) { pintarLado(); elegirCajon(visor.cajon); }
     if (id === "diamante") { estado.raspberry = null; estado.diamante = null; pintarDiamante(); } else resumenLocal();
     pintarBases(); mostrarTodo();
   };

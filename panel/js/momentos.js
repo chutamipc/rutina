@@ -81,7 +81,7 @@ const Momentos = (() => {
       montes: ["#a8506a", "#7c3d68", "#54305e", "#35224a"], roce: ["#ffc07a", .9],
       cupula: ["#ffb27c", "#7a4f86", "#3c2b5e"], muro: ["#ff9e6c", "#553056"], techos: ["#5c3260", "#41284f", "#291b3b"], ventana: "#ffd58a", encendidas: .08,
       tinta: "#fff4e8", tinta2: "#fbe6e4", cieloTinta: "#fff6ec", cieloTinta2: "#f5dfe6",
-      tinte: ["#b487b4", .30], velo: ["#4b1f63", .27], tope: .45, canto: "#ffcf9a", lampo: ["#ffd79a", 1.25], sombra: "30, 10, 40",
+      tinte: ["#b487b4", .30], velo: ["#4b1f63", .27], tope: .435, canto: "#ffcf9a", lampo: ["#ffd79a", 1.25], sombra: "30, 10, 40",
     },
     crepusculo: {
       objeto: [.86, .95],

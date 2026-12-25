@@ -39,13 +39,16 @@ async function leerRepo(usuario, repo) {
 
 /* Devuelve { repos, cuando, copia }: copia = true si son datos guardados porque ahora no se pudo leer. */
 async function leerGithub(usuario, seguidos, forzar) {
-  const guardado = leerCopia(GITHUB.clave), ahora = Date.now();
+  const ahora = Date.now(), leido = leerCopia(GITHUB.clave);
+  const guardado = leido && Array.isArray(leido.repos) && leido.repos.every(r => r && typeof r.nombre === "string") && leido.cuando <= ahora ? leido : null;
   if (!forzar && guardado && ahora - guardado.cuando < GITHUB.minutos * 60000) return Object.assign(guardado, { copia: false });
   try {
     const repos = (await pedirGithub("/users/" + usuario + "/repos?per_page=100&sort=pushed")).map(limpiarRepo).filter(r => !r.copia && !r.archivado);
     /* Solo se pide el detalle de los que interesan y de los que tienen pagina: cada repo gasta 2 consultas. */
     const detalle = repos.filter(r => seguidos.includes(r.nombre) || r.pagina).slice(0, 6);
     await Promise.all(detalle.map(r => leerRepo(usuario, r)));
+    if (detalle.length && detalle.every(r => !r.cambios)) throw Object.assign(new Error("GitHub no entregó los cambios"), { limite: true });
+    for (const r of detalle) { const v = guardado && guardado.repos.find(x => x.nombre === r.nombre); if (v) { r.cambios = r.cambios || v.cambios; r.publicacion = r.publicacion || v.publicacion; } }
     const nuevo = { repos, cuando: ahora };
     guardarCopia(GITHUB.clave, nuevo);
     return Object.assign({ copia: false }, nuevo);

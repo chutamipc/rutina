@@ -68,7 +68,8 @@ function ajustarVista() {
 
 function indice() {
   const l = [], mas = (nombre, que, ico, abrir, extra) => l.push({ nombre, que, icono: ico, abrir, texto: llano(nombre + " " + que + " " + (extra || "")), solo: llano(nombre) });
-  const ir = url => () => { if (/^https?:/.test(url)) window.open(url, "_blank", "noopener"); else location.href = url; };
+  /* replace: la pagina ocupa en el historial el lugar del buscador, y "atras" vuelve al panel. */
+  const ir = url => () => { if (/^https?:/.test(url)) window.open(url, "_blank", "noopener"); else location.replace(url); return !/^https?:/.test(url); };
   for (const a of ACCESOS.apps) {
     mas(a.nombre, a.que, "i-pagina", ir(a.url), "abrir app pagina " + a.busca);
     mas("Cómo se ve " + a.nombre, "Vista previa en celular y PC", "i-ojo", () => abrirVista(a.id), "vista previa");
@@ -93,7 +94,8 @@ function buscar(lista, texto) {
 function prepararBuscador() {
   const campo = $("#buscar-texto"), lista = $("#buscar-lista"); let todos = [], hallados = [], elegido = 0;
   const marcar = i => { elegido = i; $$("[role=option]", lista).forEach((el, j) => { el.setAttribute("aria-selected", String(j === i)); if (j === i) el.scrollIntoView({ block: "nearest" }); }); if (hallados.length) campo.setAttribute("aria-activedescendant", "op-" + i); else campo.removeAttribute("aria-activedescendant"); };
-  const usar = x => { $("#buscar").close(); setTimeout(x.abrir, 0); };
+  /* Si abre otra ventana del panel, ella misma cierra el buscador; si se va a otra pagina, no hace falta. */
+  const usar = x => { const seVa = x.abrir(); if (!seVa && $$("dialog[open]").length === 1) $("#buscar").close(); };
   const pintar = () => {
     hallados = buscar(todos, campo.value);
     poner(lista, hallados.map((x, i) => h("li", { role: "option", id: "op-" + i, "aria-selected": "false", onclick: () => usar(x), onpointermove: () => { if (i !== elegido) marcar(i); } }, icono(x.icono), h("span", {}, h("b", {}, x.nombre), h("small", {}, x.que)))));
@@ -126,13 +128,18 @@ function abrirAgregar(i) {
 function limpiarUrl(texto) {
   let t = String(texto || "").trim(); if (!t) return null;
   if (!/^[a-z][a-z0-9+.-]*:/i.test(t) || /^[\w.-]+:\d+(\/|$)/.test(t)) t = "https://" + t;
-  try { const u = new URL(t); return ["http:", "https:"].includes(u.protocol) && u.hostname && !u.username && !u.password ? u.href : null; } catch (e) { return null; }
+  try { const u = new URL(t); return ["http:", "https:"].includes(u.protocol) && u.hostname && !/[\s%]/.test(u.hostname) && !u.username && !u.password ? u.href : null; } catch (e) { return null; }
 }
 function guardarPropio(ev) {
   ev.preventDefault(); const nombre = $("#agregar-nombre").value.trim().slice(0, 60), url = limpiarUrl($("#agregar-url").value), error = $("#agregar-error");
   if (!nombre || !url) { error.textContent = !nombre ? "Ponle un nombre." : "Esa dirección no sirve. Escribe algo como https://portal.ejemplo.com, sin usuario ni clave."; error.hidden = false; $(nombre ? "#agregar-url" : "#agregar-nombre").focus(); return; }
   const l = leerPropios(); if (editando < 0) l.push({ nombre, url }); else l[editando] = { nombre, url };
   if (!guardarCopia(CLAVE_PROPIOS, l)) { error.textContent = "El navegador no dejó guardar."; error.hidden = false; return; }
-  $("#agregar").close(); pintarPropios(); avisar(editando < 0 ? "Acceso agregado en este equipo." : "Acceso guardado.");
+  terminarPropio(editando < 0 ? "Acceso agregado en este equipo." : "Acceso guardado.");
 }
-function quitarPropio() { const l = leerPropios(); l.splice(editando, 1); guardarCopia(CLAVE_PROPIOS, l); $("#agregar").close(); pintarPropios(); avisar("Acceso quitado."); }
+/* La lista se vuelve a crear, asi que el foco se lleva a mano al que se toco (o al boton de agregar). */
+function terminarPropio(texto) {
+  const i = editando; $("#agregar").close(); pintarPropios(); avisar(texto);
+  if (i >= 0) ($$("#propios .quitar")[i] || $("#otros .agrega")).focus({ preventScroll: true });
+}
+function quitarPropio() { const l = leerPropios(); l.splice(editando, 1); guardarCopia(CLAVE_PROPIOS, l); terminarPropio("Acceso quitado."); }

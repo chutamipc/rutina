@@ -68,30 +68,48 @@ function abrirVisor(base, cajon) {
   if (!$("#visor").open) abrirVentana("visor", "#datos/" + visor.base);
   pintarLado(); elegirCajon(visor.cajon || baseDe(visor.base).cajones[0].id);
 }
-function pintarLado() {
+/* Repintar destruye el boton que se acaba de tocar: se recuerda cual era y se le devuelve el foco. */
+function conFoco(caja, pintar) {
+  const a = caja.contains(document.activeElement) ? document.activeElement : null, texto = a && a.textContent, i = a ? $$("button", caja).filter(b => b.textContent === texto).indexOf(a) : -1;
+  pintar();
+  if (a && !a.isConnected) { const b = $$("button", caja).filter(x => x.textContent === texto)[Math.max(0, i)]; if (b) b.focus({ preventScroll: true }); }
+}
+function pintarLado() { conFoco($(".lado"), dibujarLado); }
+function dibujarLado() {
   const b = baseDe(visor.base), x = sesionDe(b.id);
   poner($("#visor-bases"), ACCESOS.bases.map(y => h("button", { type: "button", "aria-pressed": String(y.id === b.id), onclick: () => { visor.base = y.id; pintarLado(); elegirCajon(y.cajones[0].id); } }, y.nombre)));
   poner($("#visor-cajones"), b.cajones.map(c => h("li", {}, h("button", { type: "button", "aria-current": c.id === visor.cajon ? "true" : null, onclick: () => elegirCajon(c.id) }, c.nombre))));
   poner($("#visor-cuenta"), x.usuario ? [h("p", { class: "nota" }, x.usuario.email || "Con sesión"), h("button", { class: "enlace", type: "button", onclick: () => cerrarSesion(b.id) }, "Cerrar sesión")] : null);
 }
+/* Al cerrar sesion o cambiar de cuenta no queda nada leido, ni en memoria ni en la pagina, este abierta la ventana o no. */
+function vaciarVisor(id) {
+  for (const k of [...visor.memoria.keys()]) if (k.startsWith(id + "/")) visor.memoria.delete(k);
+  if (visor.base !== id) return;
+  visor.pedido++; visor.doc = null; visor.camino = [];
+  for (const x of ["cuerpo", "cuenta", "datos", "camino", "acciones"]) $("#visor-" + x).replaceChildren();
+}
 async function cerrarSesion(id) {
   if (!confirm("¿Cerrar tu sesión de " + baseDe(id).nombre + "? También se cierra en la app, en este equipo. Tus datos siguen en la nube.")) return;
-  visor.memoria.clear();
   try { await salir(id); } catch (e) { avisar("No se pudo cerrar la sesión. Intenta otra vez."); }
 }
 
 async function elegirCajon(id, otraVez) {
-  const b = baseDe(visor.base), c = b.cajones.find(x => x.id === id) || b.cajones[0], x = sesionDe(b.id), clave = b.id + "/" + c.ruta;
+  const b = baseDe(visor.base), c = b.cajones.find(x => x.id === id) || b.cajones[0], x = sesionDe(b.id), uid = x.usuario && x.usuario.uid, clave = b.id + "/" + uid + "/" + c.ruta;
   visor.cajon = c.id; visor.crudo = false; visor.filtro = ""; visor.orden = null; visor.cuantas = 60; pintarLado();
   const pedido = ++visor.pedido;
   if (!x.usuario) { visor.camino = [{ titulo: c.nombre, falta: x.estado !== "cargando", cargando: x.estado === "cargando" }]; visor.doc = null; pintarVisor(); return; }
   if (otraVez) visor.memoria.delete(clave);
   if (!visor.memoria.has(clave)) { visor.camino = [{ titulo: c.nombre, cargando: true }]; visor.doc = null; pintarVisor(); }
   try {
-    if (!visor.memoria.has(clave)) visor.memoria.set(clave, await leerCajon(b, c, x.usuario.uid));
+    if (!visor.memoria.has(clave)) {
+      const leido = await leerCajon(b, c, uid);
+      /* Si mientras tanto se cerro la sesion o entro otra cuenta, lo leido no se guarda ni se muestra. */
+      if (!sesionDe(b.id).usuario || sesionDe(b.id).usuario.uid !== uid) return;
+      visor.memoria.set(clave, leido);
+    }
     if (pedido !== visor.pedido) return;
     const d = visor.memoria.get(clave);
-    visor.doc = d; visor.camino = [{ titulo: c.nombre, valor: d && (c.campo ? (d.datos || {})[c.campo] || {} : d.datos), cajon: c }];
+    visor.doc = d; visor.camino = [{ titulo: c.nombre, valor: d ? c.campo ? (d.datos || {})[c.campo] || {} : d.datos : {}, cajon: c }];
   } catch (e) {
     if (pedido !== visor.pedido) return;
     visor.doc = null; visor.camino = [{ titulo: c.nombre, error: explicarError(e.codigo) }];
@@ -107,9 +125,9 @@ async function leerCajon(b, c, uid) {
   return b.id === "diamante" ? leerDiamante(b, ruta.split("/")[1]) : leerDocumento(b, ruta);
 }
 async function cargarMas() {
-  const b = baseDe(visor.base), c = b.cajones.find(x => x.id === visor.cajon), d = visor.doc, r = await leerColeccion(b, d.ruta, { cuantos: 200, orden: c.orden, campos: c.campos, pagina: d.siguiente });
+  const pedido = visor.pedido, paso = visor.camino[0], b = baseDe(visor.base), c = b.cajones.find(x => x.id === visor.cajon), d = visor.doc, r = await leerColeccion(b, d.ruta, { cuantos: 200, orden: c.orden, campos: c.campos, pagina: d.siguiente });
   d.siguiente = r.siguiente; d.docs = d.docs.concat(r.docs); d.datos = d.datos.concat(r.docs.map(x => Object.assign({ documento: x.id }, x.datos)));
-  visor.camino[0].valor = d.datos; pintarVisor();
+  if (pedido === visor.pedido) { paso.valor = d.datos; pintarVisor(); }     /* si ya se paso a otro cajon, no se toca */
 }
 
 function entrarEnDato(titulo, valor, extra) { visor.camino.push(Object.assign({ titulo, valor }, extra)); visor.filtro = ""; visor.orden = null; visor.cuantas = 60; visor.crudo = false; pintarVisor(true); }
@@ -138,9 +156,16 @@ function celda(v, nombre) {
   if (esGrupo(v) && !Object.keys(v).length || Array.isArray(v) && !v.length) return "vacío";
   return h("button", { class: "nido", type: "button", onclick: ev => { ev.stopPropagation(); entrarEnDato(nombre, v); } }, cuantosDe(v));
 }
+/* Al entrar en un dato o subir un nivel el foco va al titulo, para que se anuncie donde estas. */
 function pintarVisor(alPrincipio) {
+  const hoja = $(".hoja"), antes = document.activeElement, dentro = hoja.contains(antes);
+  conFoco($("#visor-acciones"), () => dibujarVisor(alPrincipio));
+  const perdido = dentro && !antes.isConnected && !hoja.contains(document.activeElement);
+  if (perdido || alPrincipio && (dentro || document.activeElement === document.body)) { const t = $("#visor-camino b"); if (t) t.focus({ preventScroll: true }); }
+}
+function dibujarVisor(alPrincipio) {
   const paso = visor.camino[visor.camino.length - 1], b = baseDe(visor.base), d = visor.doc, cuerpo = $("#visor-cuerpo"), x = sesionDe(b.id);
-  poner($("#visor-camino"), visor.camino.map((p, i) => h("li", {}, i < visor.camino.length - 1 ? h("button", { type: "button", onclick: () => subirA(i) }, p.titulo) : h("b", { "aria-current": "page" }, p.titulo))));
+  poner($("#visor-camino"), visor.camino.map((p, i) => h("li", {}, i < visor.camino.length - 1 ? h("button", { type: "button", onclick: () => subirA(i) }, p.titulo) : h("b", { "aria-current": "page", tabindex: "-1" }, p.titulo))));
   const hayDato = !paso.cargando && !paso.error && !paso.falta && paso.valor !== undefined && paso.valor !== null;
   /* La ruta real, para saber donde esta esto en la consola. Tu codigo de cuenta no se muestra. */
   const ruta = d && d.ruta ? d.ruta.replace(x.usuario ? x.usuario.uid : "\u0000", "tu cuenta").split("/").join(" / ") : "";
@@ -179,14 +204,15 @@ function dibujarTabla(f, paso) {
   }));
   function repintar() {
     const q = llano(visor.filtro); let filas = q ? f.filas.filter(x => llano(x.clave + " " + JSON.stringify(x.valor)).includes(q)) : f.filas.slice();
-    if (visor.orden) filas.sort((a, b) => comparar(dato(a, visor.orden.k), dato(b, visor.orden.k)) * visor.orden.giro);
+    /* Los vacios van al final en los dos sentidos. */
+    if (visor.orden) filas.sort((a, b) => { const x = dato(a, visor.orden.k), y = dato(b, visor.orden.k); return comparar(x, y) * (hayValor(x) && hayValor(y) ? visor.orden.giro : 1); });
     const total = filas.length; filas = filas.slice(0, visor.cuantas);
     conteo.textContent = plural(total, "fila", "filas") + (q ? " de " + num(f.filas.length) : "");
     poner(zona, h("div", { class: "tabla", tabindex: 0, role: "region", "aria-label": "Tabla de " + paso.titulo }, h("table", {},
       h("thead", {}, h("tr", {}, claves.map(k => h("th", { scope: "col", class: numeros.has(k) ? "n" : null, "aria-sort": visor.orden && visor.orden.k === k ? visor.orden.giro > 0 ? "ascending" : "descending" : null }, h("button", { type: "button", "data-k": k, onclick: () => ordenar(k) }, k))))),
       h("tbody", {}, filas.map(fila)))),
       total > visor.cuantas ? h("button", { class: "boton mas", type: "button", onclick: () => { visor.cuantas += 200; repintar(); } }, "Ver más filas")
-        : c && visor.doc && visor.doc.siguiente ? h("button", { class: "boton mas", type: "button", onclick: ev => { ev.currentTarget.disabled = true; cargarMas().catch(e => avisar(explicarError(e.codigo))); } }, "Cargar más de la base") : null);
+        : c && visor.doc && visor.doc.siguiente ? h("button", { class: "boton mas", type: "button", onclick: ev => { const boton = ev.currentTarget; boton.disabled = true; cargarMas().catch(e => { boton.disabled = false; avisar(explicarError(e.codigo)); }); } }, "Cargar más de la base") : null);
   }
   repintar();
   return [h("div", { class: "barra-tabla" }, conteo, f.filas.length > 8 ? h("input", { type: "search", value: visor.filtro, placeholder: "Filtrar", "aria-label": "Filtrar filas", autocomplete: "off", oninput: ev => { visor.filtro = ev.target.value; visor.cuantas = 60; repintar(); } }) : null), zona];

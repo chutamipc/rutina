@@ -16,6 +16,13 @@ self.onmessage = function (ev) {
     /* La nube manda en la semana actual; lo de semanas anteriores no hace falta aqui. */
     local = local || {};
     local.registros = (local.registros || []).filter(function (r) { return r && r.fecha < e.desde; }).concat(e.registros);
+    /* Lo que se anoto sin internet y aun no sube cuenta igual, como en la app. */
+    (local.pendientes || []).forEach(function (op) {
+      var f = op.t === "reg" ? op.reg.fecha : op.t === "regDel" ? op.f : null, ses = op.t === "reg" ? op.reg.sesion : op.ses;
+      if (!f) return;
+      local.registros = local.registros.filter(function (r) { return !(r.fecha === f && r.sesion === ses); });
+      if (op.t === "reg") local.registros.push(op.reg);
+    });
   }
   var guardado = { "rutina-v1": local ? JSON.stringify(local) : null, "rutina-borradores": e.borradores || null };
   self.localStorage = { getItem: function (k) { return guardado[k] || null; }, setItem: function () {}, removeItem: function () {} };

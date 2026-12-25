@@ -27,11 +27,12 @@ const ACCESOS = {
   /* La configuracion web de Firebase es publica por diseño (va en el codigo de cada
      app). Lo que protege los datos son las reglas de cada base.
      app: nombre con el que la pagina original abre la sesion; asi se comparte.
-     candado: ruta que se prueba sin sesion para confirmar que la base sigue cerrada.
+     candado: rutas que se prueban sin sesion para confirmar que la base sigue cerrada,
+     una por cada tipo de dato (las reglas se escriben por ruta).
      cajones: lo que muestra el visor. ruta con {uid} = tu cuenta. campo = parte del
      documento. campos = solo se piden esos (las fotos pesan mucho). */
   bases: [
-    { id: "rutina", nombre: "Mi rutina", proyecto: "rutina-9572d", app: null, candado: "usuarios",
+    { id: "rutina", nombre: "Mi rutina", proyecto: "rutina-9572d", app: null, candado: ["usuarios", "usuarios/prueba/datos/principal", "usuarios/prueba/registros", "usuarios/prueba/fotos"],
       config: { apiKey: "AIzaSyAkWGXnn5rVfgLlDEd1EL9IhSHar93OHfw", authDomain: "rutina-9572d.firebaseapp.com", projectId: "rutina-9572d", appId: "1:38953618508:web:0f00dc48c18fab278538e9" },
       cajones: [
         { id: "sesiones", nombre: "Sesiones", ruta: "usuarios/{uid}/registros", coleccion: true, orden: "fecha desc" },
@@ -42,7 +43,7 @@ const ACCESOS = {
         { id: "metas", nombre: "Metas", ruta: "usuarios/{uid}/datos/principal", campo: "metas" },
         { id: "fotos", nombre: "Fotos", ruta: "usuarios/{uid}/fotos", coleccion: true, orden: "fecha desc", campos: ["fecha", "tipo"], foto: "img" }
       ] },
-    { id: "diamante", nombre: "Diamante+", proyecto: "diamante-plus", app: "diamante", candado: "diamante/meta",
+    { id: "diamante", nombre: "Diamante+", proyecto: "diamante-plus", app: "diamante", candado: ["diamante", "diamante/meta", "diamante/partidas"],
       config: { apiKey: "AIzaSyDE_RjOpcGaqMJ439e1OdQ9qisNfSVfKso", authDomain: "diamante-plus.firebaseapp.com", projectId: "diamante-plus", appId: "1:183737136709:web:979dd2d7d356374e2e152c" },
       cajones: [
         { id: "partidas", nombre: "Partidas", ruta: "diamante/partidas", campo: "lista", detalle: "diamante/partida_{id}" },
