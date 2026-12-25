@@ -169,7 +169,7 @@ void main(){
   if(uNiebla>0.){ float nb=suave(s.x*.4,s.y*.5+.1)*.6+suave(s.x*1.3,s.y*1.6)*.4; c=mix(c,uBruma,uNiebla*clamp(.9-.65*smoothstep(-.05,.75,s.y)+.35*(nb-.5),0.,.96)); }
   c=mix(c,1.-exp(-(c-.72)/.28)*.28,step(.72,c));
   /* detras del texto la luz se frena (o se sube, con tinta oscura) lo justo para que siempre se lea */
-  vec2 tv=max(abs(p-uTexto.xy)-uTexto.zw,0.); float tm=1.-smoothstep(0.,uVista.x<700.?110.:270.,length(tv)), tl=clamp(lum(c),1e-4,1.);
+  vec2 tv=max(abs(p-uTexto.xy)-uTexto.zw,0.); float tm=1.-smoothstep(0.,uVista.x<700.?110.:270.,length(tv)), tl=clamp(lum(c),1e-4,1.); tm*=1.-a*uLuna.x; /* la luna no se apaga: nunca cae sobre una letra */
   if(uTope.y>.5) c*=mix(1.,min(tl,uTope.x*pow(tl,.35))/tl,tm); /* comprime sin aplanar: las nubes conservan su forma */
   else c*=mix(1.,max(tl,uTope.x)/max(tl,1e-3),tm);
   c=lineal(clamp(srgb(c)+(azar(gl_FragCoord.xy+.7)-.5)/255.,0.,1.)); o=vec4(c,1.); }`;
