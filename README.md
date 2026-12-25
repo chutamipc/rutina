@@ -22,7 +22,6 @@ Sin frameworks ni build: se publica tal cual con GitHub Pages desde `main`. Se p
 | `js/inicio.js` | Arranque y registro de la app instalable |
 | `sw.js`, `manifest.webmanifest`, `img/` | App instalable y uso sin internet |
 | `fonts/` | Archivo (Google Fonts, licencia OFL), guardada aquí para no depender de internet |
-| `panel/` | "Mis nubes": otra página, con los accesos a todo lo demás. Ver [Panel](#panel) |
 | `pruebas/` | Pruebas automáticas con datos inventados. La página no las usa |
 
 ## Publicar un cambio
@@ -48,16 +47,3 @@ Sin frameworks ni build: se publica tal cual con GitHub Pages desde `main`. Se p
 - `datos.metas` guarda la meta de peso y las mejores marcas. Van en la cuenta y no en `plan.js`, porque el código es público: no poner aquí medidas, fotos ni nombre.
 - Peso: la tendencia es el promedio de 7 días. El ajuste de calorías (`ajusteCalorias`) no cuenta la primera semana de cada bloque de definición, que baja agua.
 - Las fotos solo se descargan al abrir Progreso, Cuerpo.
-
-## Panel
-
-`panel/` es una página aparte que junta los accesos a todas las páginas, las bases y las consolas: https://chutamipc.github.io/rutina/panel/
-
-- El cielo es el estado: despejado si todo responde, nublado si algo pide atención, tormenta si algo está caído o una base quedó abierta. La hora es la de Cuenca.
-- Los accesos se cambian en `panel/js/accesos.js`. El código es público: los accesos privados se agregan desde la página, con "Agregar acceso", y quedan solo en ese equipo.
-- Las bases son de solo lectura. Se usa la sesión que ya está abierta en Rutina y en Diamante+ (mismo dominio) y la API REST de Firestore, que respeta las reglas. No hay ninguna función que escriba.
-- "Cerradas con llave" se comprueba de verdad: el panel intenta leer sin sesión una ruta por cada tipo de dato (`candado` en `accesos.js`) y espera un rechazo. No prueba si otra cuenta de Google podría entrar: eso se mira en las reglas.
-- "Hoy toca" sale de `js/plan.js` y `js/datos.js`, los mismos de la app. Si cambia `sugerir` o `faseDe`, revisar `panel/js/trabajador-rutina.js`.
-- Sin tarjeta gráfica (escritorio remoto, máquinas virtuales) usa cielos ya pintados, `panel/img/cielo-*.webp`. Si cambian los colores de `panel/js/momentos.js`, rehacerlos con `node pruebas/panel-cielos.js`.
-- Para probar: `?hora=18.2`, `?estado=bien|aviso|caido|neblina`, `?fecha=2026-12-22` y `?webgl=1` (pinta el cielo aunque el equipo sea lento).
-- Al publicar un cambio del panel: subir `?v=` en `panel/index.html` y `VERSION` en `panel/sw.js`. Pruebas: `node pruebas/panel.js`.

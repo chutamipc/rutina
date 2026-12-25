@@ -154,6 +154,15 @@ const HOY = "2026-12-22";
       prueba("La app abre sin internet", await listo(p, () => !!document.querySelector(".hero") && !!document.querySelector("#kpis") && getComputedStyle(document.querySelector(".kpis")).display === "grid"));
       await cx.close();
     },
+    async "Copias de otras apps"() {
+      /* El dominio es compartido: Diamante+ y el panel guardan ahi sus propias copias. */
+      const cx = await nav.newContext(), p = await cx.newPage(); await cx.route(/gstatic|googleapis|firebaseapp|apis\.google/, r => r.abort());
+      await p.goto(srv.url.replace("index.html", "manifest.webmanifest")); await val(p, async () => { for (const n of ["diamante-201", "panel-v1.0", "rutina-v0.1"]) await (await caches.open(n)).put("/x", new Response("x")); });
+      await p.goto(srv.url); await listo(p, () => navigator.serviceWorker.controller);
+      const quedan = await val(p, () => caches.keys());
+      prueba("Al actualizarse borra su copia vieja y ninguna ajena", !quedan.includes("rutina-v0.1") && quedan.includes("diamante-201") && quedan.includes("panel-v1.0"), quedan);
+      await cx.close();
+    },
     async "Diseno en 8 anchos"() {
       await Promise.all([360, 390, 820, 1000, 1200, 1280, 1366, 1440].map(async ancho => {
         const p = await abrir({ ancho }), malo = [];

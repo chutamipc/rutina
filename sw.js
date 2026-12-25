@@ -16,7 +16,7 @@ self.addEventListener("install", function (e) {
 });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    /* Las copias son de todo el dominio: solo se borran las de Rutina, no las de Diamante+ ni las del panel. */
+    /* Las copias son de todo el dominio: solo se borran las de Rutina, no las de las otras apps. */
     return Promise.all(ks.filter(function (k) { return k !== CACHE && k.indexOf("rutina-v") === 0; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
@@ -29,8 +29,6 @@ self.addEventListener("fetch", function (e) {
     return;
   }
   if (url.origin !== self.location.origin) return;
-  /* El panel tiene su propio service worker: aqui no se guarda, para no servir una copia vieja. */
-  if (url.pathname.indexOf(new URL("panel/", self.location.href).pathname) === 0) return;
   var navegar = req.mode === "navigate", opciones = { ignoreSearch: navegar };
   var red = fetch(req).then(function (res) { return guardarEn(CACHE, req, res); });
   e.respondWith(new Promise(function (ok) {
