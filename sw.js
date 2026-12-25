@@ -16,7 +16,8 @@ self.addEventListener("install", function (e) {
 });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (k) { return k !== CACHE && k.indexOf("rutina-sdk") !== 0; }).map(function (k) { return caches.delete(k); }));
+    /* Las copias son de todo el dominio: solo se borran las de Rutina, no las de las otras apps. */
+    return Promise.all(ks.filter(function (k) { return k !== CACHE && k.indexOf("rutina-v") === 0; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 function guardarEn(nombre, req, res) { if (res && res.ok) { var copia = res.clone(); caches.open(nombre).then(function (c) { c.put(req, copia); }); } return res; }
