@@ -39,7 +39,6 @@ const hayValor = v => v !== null && v !== undefined && !Number.isNaN(v);
 const num = (v, d) => hayValor(v) && isFinite(v) ? Number(v).toLocaleString("es-EC", { maximumFractionDigits: d || 0 }) : "–";
 const plural = (n, uno, varios) => num(n) + " " + (n === 1 ? uno : varios);
 const signo = v => (v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v));
-const mayuscula = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 function pesoDe(bytes) { return bytes < 1024 ? num(bytes) + " B" : bytes < 1048576 ? num(bytes / 1024, bytes < 10240 ? 1 : 0) + " KB" : num(bytes / 1048576, 1) + " MB"; }
 /* Sin tildes ni mayusculas, para buscar. */
 const llano = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

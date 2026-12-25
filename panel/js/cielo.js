@@ -26,7 +26,7 @@ const Cielo = (() => {
   };
   /* Tormenta y nublado no son un filtro: cambian la luz de toda la escena */
   const NUBLADO = {
-    dia: { g: ["#c3ccd2", "#a3b1bc", "#8296a8", "#647c93", "#4e6780", "#425b75"], luz: ["#f3efe6", 1.02], ambA: ["#8da2b8", .56], ambB: ["#647588", .5], bruma: "#bcc7cf", montes: ["#8b9dae", "#6f8497", "#54697d", "#405468"], techos: ["#8d919c", "#747682", "#4d5362"], cupula: ["#bdd3df", "#6f97b3", "#3d617c"], muro: ["#cdbfb2", "#7f7a7c"], ventana: "#ffe2a8", encendidas: .04 },
+    dia: { g: ["#c3ccd2", "#a3b1bc", "#8296a8", "#647c93", "#4e6780", "#425b75"], luz: ["#eae8e4", .62], ambA: ["#8598ae", .44], ambB: ["#5c6c80", .4], bruma: "#bcc7cf", montes: ["#8b9dae", "#6f8497", "#54697d", "#405468"], techos: ["#8d919c", "#747682", "#4d5362"], cupula: ["#bdd3df", "#6f97b3", "#3d617c"], muro: ["#cdbfb2", "#7f7a7c"], ventana: "#ffe2a8", encendidas: .04 },
     noche: { g: ["#49566f", "#38455f", "#2a364f", "#1f2a41", "#172034", "#111828"], luz: ["#b9c6e0", .3], ambA: ["#3a4a70", .34], ambB: ["#28334f", .3], bruma: "#3c4964", montes: ["#33405c", "#27334d", "#1c263d", "#131b2e"], techos: ["#1f2942", "#161f35", "#0c1323"], cupula: ["#7f98c0", "#3a4f76", "#1b2745"], muro: ["#4c546c", "#212a42"], ventana: "#ffc978", encendidas: .2 },
   };
   const TORMENTA = {
@@ -147,7 +147,7 @@ void main(){
   float R=uDisco.x, a=clamp(R-length(dp)+.5,0.,1.);
   if(a>0.){ if(uLuna.x>.5){ vec2 q=dp/R; q.y=-q.y; float z=sqrt(max(1.-dot(q,q),0.)); vec3 n=vec3(q,z); float an=(uLuna.y-.5)*6.2832; vec3 l=vec3(sin(an)*.94,-sin(an)*.34,cos(an));
       float d=smoothstep(-.06,.22,dot(n,l)); vec3 u=n*.21+vec3(.31,.72,.12); float mar=smoothstep(.42,.66,texture(uBase,u).a*.7+texture(uBase,u*2.7).a*.3); float cr=texture(uBase,u*4.3).g;
-      vec3 m=uDisco.yzw*(1.-.34*mar)*(.86+.2*cr)*(.72+.28*z); c=mix(c,m*uLuna.z,a*max(d,.03)); }
+      vec3 m=uDisco.yzw*(1.-.34*mar)*(.86+.2*cr)*(.72+.28*z); c=mix(c,m*max(uLuna.z,.6),a*max(d,.03)*clamp(uLuna.z*1.5,0.,1.)); }
     else c=mix(c,uDisco.yzw,a); }
   vec2 un=uv+uCorre; vec4 n=bic(uNub,un); float ry=texture(uNubR,un).r; c=c*(1.-n.a)+n.rgb;
   if(uBolt>0.) c+=vec3(.86,.92,1.)*texture(uRayoT,vec2(uv.x,uv.y)).a*uBolt*1.6;
@@ -169,8 +169,8 @@ void main(){
   if(uNiebla>0.){ float nb=suave(s.x*.4,s.y*.5+.1)*.6+suave(s.x*1.3,s.y*1.6)*.4; c=mix(c,uBruma,uNiebla*clamp(.9-.65*smoothstep(-.05,.75,s.y)+.35*(nb-.5),0.,.96)); }
   c=mix(c,1.-exp(-(c-.72)/.28)*.28,step(.72,c));
   /* detras del texto la luz se frena (o se sube, con tinta oscura) lo justo para que siempre se lea */
-  vec2 tv=max(abs(p-uTexto.xy)-uTexto.zw,0.); float tm=1.-smoothstep(0.,130.,length(tv)), tl=lum(c), tk=uTope.x*.55;
-  if(uTope.y>.5){ float l2=tl<tk?tl:tk+(uTope.x-tk)*(1.-exp(-(tl-tk)/(uTope.x-tk))); c*=mix(1.,l2/max(tl,1e-4),tm); }
+  vec2 tv=max(abs(p-uTexto.xy)-uTexto.zw,0.); float tm=1.-smoothstep(0.,uVista.x<700.?110.:270.,length(tv)), tl=clamp(lum(c),1e-4,1.);
+  if(uTope.y>.5) c*=mix(1.,min(tl,uTope.x*pow(tl,.35))/tl,tm); /* comprime sin aplanar: las nubes conservan su forma */
   else c*=mix(1.,max(tl,uTope.x)/max(tl,1e-3),tm);
   c=lineal(clamp(srgb(c)+(azar(gl_FragCoord.xy+.7)-.5)/255.,0.,1.)); o=vec4(c,1.); }`;
 
@@ -452,7 +452,6 @@ void main(){
     /* Solo los colores de la hora, al instante: para el primer dibujo. */
     vestir({ hora, clima }) { medir(); vestir(componer(hora, clima, Date.now())); },
     /* La imagen de un objeto cambio (otro agente, otro disco): se vuelve a leer. */
-    renovar(el) { const v = objetos.get(el); if (v && gl) for (const x of [v.n, v.b]) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); } objetos.delete(el); pedir(); },
-    get conVidrio() { return !!gl; }, get listo() { return listo || !gl; }
+    renovar(el) { const v = objetos.get(el); if (v && gl) for (const x of [v.n, v.b]) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); } objetos.delete(el); pedir(); }
   };
 })();

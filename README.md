@@ -56,7 +56,8 @@ Sin frameworks ni build: se publica tal cual con GitHub Pages desde `main`. Se p
 - El cielo es el estado: despejado si todo responde, nublado si algo pide atención, tormenta si algo está caído o una base quedó abierta. La hora es la de Cuenca.
 - Los accesos se cambian en `panel/js/accesos.js`. El código es público: los accesos privados se agregan desde la página, con "Agregar acceso", y quedan solo en ese equipo.
 - Las bases son de solo lectura. Se usa la sesión que ya está abierta en Rutina y en Diamante+ (mismo dominio) y la API REST de Firestore, que respeta las reglas. No hay ninguna función que escriba.
-- "Cerradas con llave" se comprueba de verdad: el panel intenta leer sin sesión y espera un rechazo.
+- "Cerradas con llave" se comprueba de verdad: el panel intenta leer sin sesión una ruta por cada tipo de dato (`candado` en `accesos.js`) y espera un rechazo. No prueba si otra cuenta de Google podría entrar: eso se mira en las reglas.
 - "Hoy toca" sale de `js/plan.js` y `js/datos.js`, los mismos de la app. Si cambia `sugerir` o `faseDe`, revisar `panel/js/trabajador-rutina.js`.
-- Para probar: `?hora=18.2`, `?estado=bien|aviso|caido|neblina` y `?fecha=2026-12-22`.
+- Sin tarjeta gráfica (escritorio remoto, máquinas virtuales) usa cielos ya pintados, `panel/img/cielo-*.webp`. Si cambian los colores de `panel/js/momentos.js`, rehacerlos con `node pruebas/panel-cielos.js`.
+- Para probar: `?hora=18.2`, `?estado=bien|aviso|caido|neblina`, `?fecha=2026-12-22` y `?webgl=1` (pinta el cielo aunque el equipo sea lento).
 - Al publicar un cambio del panel: subir `?v=` en `panel/index.html` y `VERSION` en `panel/sw.js`. Pruebas: `node pruebas/panel.js`.

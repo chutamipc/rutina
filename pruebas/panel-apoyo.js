@@ -75,10 +75,11 @@ const SDK = {
     export const signInWithPopup = async a => { if (globalThis.sinVentanas) throw Object.assign(new Error("no"), { code: "auth/popup-blocked" }); poner(a.p, true); a.oyen.forEach(f => f(usuario(a))); };
     export const signOut = async a => { poner(a.p, false); a.oyen.forEach(f => f(null)); };`
 };
-/* Respuestas de la API publica de GitHub. o.githubCaido, o.publicacion ("failure"), o.avisoGithub */
+/* Respuestas de la API publica de GitHub. o.githubCaido, o.sinDetalle, o.publicacion ("failure"), o.avisoGithub */
 function github(o, ruta) {
   if (o.githubCaido) return [403, { message: "API rate limit exceeded" }];
   if (/^\/users\//.test(ruta)) return [200, ["rutina", "diamante-plus", "chutamipc.github.io", "nuevo-proyecto"].map((n, i) => ({ name: n, html_url: `https://github.com/chutamipc/${n}`, description: null, pushed_at: `2026-12-2${2 - i}T19:18:12Z`, has_pages: i < 3, default_branch: "main", fork: false, archived: false }))];
+  if (o.sinDetalle) return [403, { message: "API rate limit exceeded" }];
   const n = ruta.split("/")[3];
   if (/commits/.test(ruta)) return [200, [{ sha: "a7900af623435a6f", html_url: "https://github.com/x", commit: { message: n === "rutina" ? "Tablero nuevo, dieta de 3 comidas y arreglos de datos (#3)\n\nDetalle" : "<img src=x onerror=alert(1)> Página 2.0.1", committer: { date: new Date(Date.now() - 3 * 864e5).toISOString() } } }]];
   return [200, { workflow_runs: [{ name: "pages build and deployment", path: "dynamic/pages/pages-build-deployment", status: "completed", conclusion: o.publicacion && n === "rutina" ? o.publicacion : "success", updated_at: "2026-12-22T19:19:01Z", html_url: "https://github.com/x/actions/runs/1" }] }];
