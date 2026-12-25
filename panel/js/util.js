@@ -1,6 +1,6 @@
 "use strict";
 /* Utilidades: crear elementos, formatos, fechas y copias en el navegador.
-   Los elementos se crean con h() y s(), nunca con innerHTML: asi un texto que
+   Los elementos se crean con h() y s(), nunca como texto HTML: asi un texto que
    venga de la base o de GitHub no puede convertirse en codigo. */
 /* La version sale de la direccion con la que index.html carga este archivo (?v=). */
 const VERSION_PANEL = document.currentScript ? new URL(document.currentScript.src).searchParams.get("v") || "0" : "0";

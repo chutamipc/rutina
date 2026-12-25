@@ -6,11 +6,12 @@ const PRUEBA = new URLSearchParams(location.search);
 const horaDelCielo = () => PRUEBA.has("hora") && isFinite(+PRUEBA.get("hora")) ? +PRUEBA.get("hora") : horaEcuador();
 const climaDe = p => ["bien", "aviso", "caido", "neblina"].includes(PRUEBA.get("estado")) ? PRUEBA.get("estado") : p.clima;
 
-const cielo = { clima: null, hora: null };
+/* abierto: el primer cielo ya se pidio. Antes de eso nadie mas lo pinta. */
+const cielo = { clima: null, hora: null, abierto: false };
 /* Repinta el cielo solo si cambio el clima o paso un cuarto de hora. */
-function pintarCielo(p, primera) {
+function pintarCielo(p) {
   const clima = climaDe(p), hora = horaDelCielo();
-  if (!primera && clima === cielo.clima && Math.abs(hora - cielo.hora) < .25) return Promise.resolve();
+  if (!cielo.abierto || clima === cielo.clima && Math.abs(hora - cielo.hora) < .25) return Promise.resolve();
   cielo.clima = clima; cielo.hora = hora;
   return Cielo.poner({ hora, clima }).then(() => { if (estado.rutina && estado.rutina.hay) pintarRutina(); });
 }
@@ -26,7 +27,7 @@ async function actualizar(forzar) {
     Promise.all([revisarPaginas(), revisarCandados().then(pintarBases)]).then(listo),
     revisarServicios().then(() => { pintarServicios(); listo(); }),
     leerGithub(ACCESOS.usuario, ACCESOS.apps.map(a => a.repo), forzar === true).catch(() => ({ error: true, repos: [] })).then(g => { estado.github = g; pintarGithub(); listo(); }),
-    Promise.all(ACCESOS.bases.map(b => sesionDe(b.id).usuario ? alLeerBase(b.id) : null))
+    Promise.all(ACCESOS.bases.map(b => sesionDe(b.id).usuario ? alLeerBase(b.id) : null)), sesionDe("rutina").usuario ? null : resumenLocal()
   ]);
 }
 async function alLeerBase(id) {
@@ -34,12 +35,14 @@ async function alLeerBase(id) {
   if (id === "rutina") pintarRutina(); else pintarDiamante();
   pintarCielo(mostrarTodo());
 }
-/* Al abrir se ve lo que las apps guardaron en este equipo, sin esperar a la nube. */
+/* Al abrir se ve lo que las apps guardaron en este equipo, sin esperar a la nube.
+   Rutina se puede usar sin cuenta, asi que lo suyo vale siempre. Diamante+ borra lo
+   suyo al cerrar sesion: si ya se sabe que no hay sesion, no se muestra. */
 async function resumenLocal() {
-  estado.diamante = resumirDiamante(copiaDiamante("meta"), copiaDiamante("partidas"));
-  if (estado.diamante) pintarDiamante();
+  if (sesionDe("diamante").estado !== "fuera" && !estado.diamante) { estado.diamante = resumirDiamante(copiaDiamante("meta"), copiaDiamante("partidas")); if (estado.diamante) pintarDiamante(); }
   let hay = null; try { hay = localStorage.getItem("rutina-v1"); } catch (e) { /* navegador sin almacenamiento */ }
-  if (hay && !estado.rutina) { const r = await calcularRutina(null, null); if (r && !estado.rutina) { estado.rutina = r; pintarRutina(); } }
+  const r = hay ? await calcularRutina(null, null) : null;
+  if (!sesionDe("rutina").usuario) { estado.rutina = r; pintarRutina(); }
 }
 
 /* Direcciones que abren una ventana: #datos/rutina, #datos/rutina/peso, #ver/diamante. */
@@ -49,18 +52,22 @@ function abrirDesdeAncla(ancla) {
 }
 
 async function arrancar() {
-  armarTablero(); prepararVentanas(); pintarParte(parteDelTiempo(estado));
+  Cielo.iniciar(); Cielo.vestir({ hora: horaDelCielo(), clima: climaDe(parteDelTiempo(estado)) });
+  armarTablero(); prepararVentanas(); $$("[data-vidrio]").forEach(Cielo.registrar); pintarParte(parteDelTiempo(estado));
   nube.avisar = id => {
-    const x = sesionDe(id); pintarBases();
+    const x = sesionDe(id); pintarBases(); if (id === "rutina") pintarRutina(); else pintarDiamante();
     if ($("#visor").open && visor.base === id) { pintarLado(); elegirCajon(visor.cajon); }
-    if (x.usuario) alLeerBase(id); else if (x.estado === "fuera") { visor.memoria.clear(); leerBase(id).then(() => { pintarBases(); mostrarTodo(); }); }
+    if (x.usuario) { alLeerBase(id); return; }
+    if (x.estado !== "fuera") return;
+    /* Sin sesion no queda a la vista nada que venga de la nube. */
+    visor.memoria.clear(); delete estado.bases[id];
+    if (id === "diamante") { estado.raspberry = null; estado.diamante = null; pintarDiamante(); } else resumenLocal();
+    pintarBases(); mostrarTodo();
   };
-  resumenLocal();
   const primera = actualizar();
-  Cielo.iniciar();
   /* El primer cielo espera un momento a saber como esta todo, para no pintarlo dos veces. */
   await Promise.race([Promise.all([primera, document.fonts.ready]), new Promise(listo => setTimeout(listo, 900))]);
-  if (cielo.clima === null) pintarCielo(parteDelTiempo(estado), true);
+  cielo.abierto = true; pintarCielo(parteDelTiempo(estado));
   cargarNube().catch(() => { /* sin red: las tarjetas ya lo dicen */ });
   const ancla = location.hash.slice(1);
   if (ancla) { history.replaceState(null, "", location.pathname + location.search); abrirDesdeAncla(ancla); }

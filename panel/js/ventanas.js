@@ -45,7 +45,8 @@ async function copiarTexto(texto) {
 
 /* ---------- Como se ve: la pagina real a tamaño de celular o de PC ---------- */
 
-const TAMANOS = { celular: { ancho: 390, alto: 800, nombre: "Celular" }, pc: { ancho: 1440, alto: 900, nombre: "PC" } };
+/* borde: marco del equipo dibujado, a los lados y arriba. */
+const TAMANOS = { celular: { ancho: 390, alto: 800, borde: [10, 26], nombre: "Celular" }, pc: { ancho: 1440, alto: 900, borde: [18, 18], nombre: "PC" } };
 const vista = { app: null, tamano: "celular" };
 function abrirVista(id, tamano) {
   vista.app = ACCESOS.apps.find(a => a.id === id); vista.tamano = tamano || (matchMedia("(min-width: 900px)").matches ? "pc" : "celular");
@@ -58,9 +59,9 @@ function ajustarVista() {
   const t = TAMANOS[vista.tamano], marco = $("#vista-marco"), zona = marco.parentElement, f = $("iframe", marco);
   poner($("#vista-tamanos"), Object.entries(TAMANOS).map(([k, x]) => h("button", { type: "button", "aria-pressed": String(k === vista.tamano), onclick: () => { vista.tamano = k; ajustarVista(); $("#vista-tamanos [aria-pressed=true]").focus(); } }, icono(k === "pc" ? "i-pc" : "i-cel"), x.nombre)));
   if (!f) return;
-  const escala = Math.min(1, zona.clientWidth / (t.ancho + 16), zona.clientHeight / (t.alto + 16));
-  marco.className = "marco " + vista.tamano; marco.style.width = (t.ancho + 16) * escala + "px"; marco.style.height = (t.alto + 16) * escala + "px";
-  f.style.width = t.ancho + "px"; f.style.height = t.alto + "px"; f.style.transform = "scale(" + escala + ")"; f.style.left = f.style.top = 8 * escala + "px"; marco.style.setProperty("--e", escala);
+  const [bx, by] = t.borde, escala = Math.min(1, zona.clientWidth / (t.ancho + 2 * bx), zona.clientHeight / (t.alto + 2 * by));
+  marco.className = "marco " + vista.tamano; marco.style.width = (t.ancho + 2 * bx) * escala + "px"; marco.style.height = (t.alto + 2 * by) * escala + "px"; marco.style.setProperty("--e", escala);
+  f.style.width = t.ancho + "px"; f.style.height = t.alto + "px"; f.style.transform = "scale(" + escala + ")"; f.style.left = bx * escala + "px"; f.style.top = by * escala + "px";
 }
 
 /* ---------- Buscador ---------- */

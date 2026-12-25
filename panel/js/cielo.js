@@ -3,13 +3,16 @@
    El cielo se pinta UNA vez (nubes con volumen, WebGL 2) y queda guardado como textura; no hay bucle de animacion.
    Cada pieza de vidrio lleva su propio lienzo, que toma de esa textura lo que tiene detras:
    nitido y doblado en el canto, desenfocado en la cara. Al desplazar solo se repinta el vidrio visible.
-   Sin WebGL 2 la pagina usa un degradado y backdrop-filter (ver panel.css, [data-motor="css"]).
+   Sin WebGL 2, o si el equipo lo dibuja sin tarjeta grafica (escritorio remoto, maquinas virtuales), la pagina
+   usa cielos ya pintados (img/cielo-*.webp) y backdrop-filter (ver panel.css, [data-motor="css"]).
    Diseño de la luz: momentos.js. Silueta de la ciudad: ciudad.js. */
 const Cielo = (() => {
   const raiz = document.documentElement;
   let gl, lienzo, ctx, taller, P = {}, vol = {}, T = {}, vista = { w: 0, h: 0 }, dpr = 1, listo = false, escena = null;
   const piezas = new Set(); const objetos = new Map();
   const CELULAR = matchMedia("(pointer: coarse)").matches;
+  /* ?webgl=1 obliga a pintar aunque sea lento: para capturas y pruebas. */
+  const FORZAR = new URLSearchParams(location.search).get("webgl") === "1";
 
   /* ============ 1. SOL, LUNA Y CLIMA ============ */
   const SALE = 6.1, SEPONE = 18.42, ALTO_MAX = 74;
@@ -17,8 +20,8 @@ const Cielo = (() => {
   function faseLunar(f) { /* 0 nueva, .5 llena */ return (((f - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / 29.530588853) % 1 + 1) % 1; }
   const CLIMAS = {
     bien: { cobertura: .36, apaga: 0, sigma: 16, lluvia: 0, rayo: 0, disco: 1 },
-    aviso: { cobertura: .60, apaga: .5, sigma: 15, lluvia: 0, rayo: 0, disco: 0, capa: [1.25, 4.2, 3.4], claro: .80, crece: 1.25 },
-    caido: { cobertura: .72, apaga: 1, sigma: 17, lluvia: 1, rayo: .55, disco: 0, capa: [1.0, 4.6, 3.6], claro: .72, crece: 1.45 },
+    aviso: { cobertura: .60, apaga: .5, sigma: 15, lluvia: 0, rayo: 0, disco: 0, capa: [1.25, 4.2, 3.4], claro: .3, crece: 1.25 },
+    caido: { cobertura: .72, apaga: 1, sigma: 17, lluvia: 1, rayo: .55, disco: 0, capa: [1.0, 4.6, 3.6], claro: 0, crece: 1.45 },
     neblina: { cobertura: .5, apaga: .5, sigma: 10, lluvia: 0, rayo: 0, disco: 0, niebla: 1 },
   };
   /* Tormenta y nublado no son un filtro: cambian la luz de toda la escena */
@@ -121,7 +124,7 @@ uniform sampler2D uNub,uNubR,uCiudad,uRayoT; uniform sampler3D uBase;
 uniform vec2 uVista; uniform vec4 uCam; /* horizonte (px desde arriba), focal, px por unidad, centro x px */
 uniform float uDpr,uEstrellas,uLluvia,uRayo,uBolt,uNiebla,uAncla; uniform vec2 uBanda; /* ciudad: y px, alto px */
 uniform vec3 uG[6]; uniform float uGe[6]; uniform vec2 uSolPx; uniform vec3 uHalo,uHalo2; uniform vec4 uDisco; uniform vec3 uLuna; /* es luna, fase, brillo */
-uniform vec4 uTexto; uniform float uCumbre,uEstira; uniform vec3 uMonte[4]; uniform vec3 uBruma,uRoce; uniform vec2 uCorre;
+uniform vec4 uTexto; uniform vec2 uTope; /* luminancia limite detras del texto; 1 = maxima, 0 = minima */ uniform float uCumbre,uEstira; uniform vec3 uMonte[4]; uniform vec3 uBruma,uRoce; uniform vec2 uCorre;
 vec3 estrellas(vec2 p){ vec3 c=vec3(0.); for(int k=0;k<3;k++){ float g=k==0?26.:k==1?47.:118.; vec2 q=p+float(k)*13.7,id=floor(q/g),f=fract(q/g); float m=azar(id+77.+float(k)*9.);
     if(m>.52){ vec2 r=vec2(azar(id+3.+float(k)*17.),azar(id+31.+float(k)*5.)); vec2 d=(f-.15-.7*r)*g; float b=pow((m-.52)/.48,3.)*(k==0?.34:k==1?.62:1.1); float s=k==2?mix(.62,1.05,b):.62; float te=azar(id+51.);
       vec3 t=te<.3?vec3(1.,.86,.72):te<.7?vec3(1.):vec3(.78,.87,1.); c+=t*b*exp(-dot(d,d)/(s*s)); if(k==2&&b>.45) c+=t*b*.07*exp(-dot(d,d)/14.); } } return c; }
@@ -165,6 +168,10 @@ void main(){
   if(uLluvia>0.){ vec2 q=vec2((p.x+p.y*.17)*.55,p.y*.021); float g=azar(floor(vec2(q.x,q.y+azar(vec2(floor(q.x),1.))*9.))); float l=smoothstep(.93,1.,g)*smoothstep(0.,.5,fract(q.y+azar(vec2(floor(q.x),1.))*9.)); c+=vec3(.75,.84,.95)*l*.035*uLluvia; }
   if(uNiebla>0.){ float nb=suave(s.x*.4,s.y*.5+.1)*.6+suave(s.x*1.3,s.y*1.6)*.4; c=mix(c,uBruma,uNiebla*clamp(.9-.65*smoothstep(-.05,.75,s.y)+.35*(nb-.5),0.,.96)); }
   c=mix(c,1.-exp(-(c-.72)/.28)*.28,step(.72,c));
+  /* detras del texto la luz se frena (o se sube, con tinta oscura) lo justo para que siempre se lea */
+  vec2 tv=max(abs(p-uTexto.xy)-uTexto.zw,0.); float tm=1.-smoothstep(0.,130.,length(tv)), tl=lum(c), tk=uTope.x*.55;
+  if(uTope.y>.5){ float l2=tl<tk?tl:tk+(uTope.x-tk)*(1.-exp(-(tl-tk)/(uTope.x-tk))); c*=mix(1.,l2/max(tl,1e-4),tm); }
+  else c*=mix(1.,max(tl,uTope.x)/max(tl,1e-3),tm);
   c=lineal(clamp(srgb(c)+(azar(gl_FragCoord.xy+.7)-.5)/255.,0.,1.)); o=vec4(c,1.); }`;
 
   const FS_COPIA = CAB + `out vec4 o; uniform sampler2D uT; uniform float uCod; void main(){ vec4 c=texture(uT,uv); o=uCod>.5?vec4(srgb(c.rgb),1.):c; }`;
@@ -251,13 +258,14 @@ void main(){
   }
 
   function encender() {
-    taller = document.createElement("canvas"); gl = taller.getContext("webgl2", { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: "low-power" });
+    taller = document.createElement("canvas"); gl = taller.getContext("webgl2", { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: "low-power", failIfMajorPerformanceCaveat: !FORZAR });
     if (!gl) return false;
     if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) return false;
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     P = { ruido: programa(FS_RUIDO), nubes: programa(FS_NUBES), escena: programa(FS_ESCENA), copia: programa(FS_COPIA), premul: programa(FS_PREMUL), gauss: programa(FS_GAUSS), vidrio: programa(FS_VIDRIO) };
     vol.base = volumen(96, 0); vol.det = volumen(32, 1);
-    taller.addEventListener("webglcontextlost", e => { e.preventDefault(); respaldo(); });
+    /* El celular puede apagar WebGL con la pagina en segundo plano: se pasa al respaldo y se vuelve a intentar. */
+    taller.addEventListener("webglcontextlost", e => { e.preventDefault(); respaldo(); if (++perdidas > 4) raiz.dataset.foto = "si"; else setTimeout(() => { T = {}; objetos.clear(); probado = false; if (actual) poner(actual); }, 1200); });
     return true;
   }
 
@@ -267,13 +275,19 @@ void main(){
   const L = h => Momentos.lin(h);
   /* composicion por tamaño de pantalla: donde cae el horizonte, las cupulas y las torres de nube */
   function encuadre(W, H) {
-    const pc = W >= 1080;
+    const pc = W >= 1200;
     return pc ? { horizonte: H - 118, U: 900, ancla: Math.max(214, W * .152), k: .74, solX: [.90, .118], lunaX: Math.max(330, W * .235), lunaY: H - 372, claro: [-.62, .60, .40, .36], texto: [W * .148, 316, 180, 100],
         torres: [[.10, 13, 2.5, .74], [.30, 11, 2.7, .98], [.52, 12.5, 2.6, .86], [.73, 11, 2.2, .66], [-.43, 24, 2.7, .52], [-.72, 30, 3.2, .42], [-.17, 21, 2.0, .5]] }
       : { horizonte: H - 50, U: 660, ancla: W * .40, k: .45, solX: [.84, .13], lunaX: W * .885, lunaY: 114, claro: [-.12, 1.02, .30, .16], texto: [W * .42, 84, W * .38, 50],
         torres: [[.13, 13, 2.2, .74], [-.17, 16, 2.4, .6], [.27, 19, 2.6, .58], [-.02, 24, 2.7, .5], [.26, 7.2, .8, .56], [0, 0, 1, 0], [0, 0, 1, 0]] };
   }
 
+  /* Donde esta el texto que va directo sobre el cielo: centro y mitad de cada lado. */
+  function cajaTexto() {
+    const r = [...document.querySelectorAll(".mirador > *")].map(x => x.getBoundingClientRect()).filter(x => x.width && x.bottom > 0); if (!r.length) return null;
+    const x0 = Math.min(...r.map(x => x.left)), x1 = Math.max(...r.map(x => x.right)), y0 = Math.min(...r.map(x => x.top)), y1 = Math.max(...r.map(x => x.bottom));
+    return y1 > y0 ? [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2] : null;
+  }
   function componer(hora, clima, fecha) {
     const m = Momentos.en(hora), k = CLIMAS[clima] || CLIMAS.bien, E = encuadre(vista.w, vista.h); const frac = (hora - SALE) / (SEPONE - SALE);
     const deDia = hora > SALE - .55 && hora < SEPONE + .35; const cs = Math.cos(Math.PI * Math.min(1.03, Math.max(-.05, frac))); const alt = Math.sin(Math.PI * frac) * ALTO_MAX;
@@ -284,7 +298,9 @@ void main(){
     const u = (sx - vista.w / 2) / E.U, v = (E.horizonte - sy) / E.U; const alto = Math.min(1, Math.max(0, alt / 45));
     const dir = deDia ? norm([u * 1.25 + .28 * alto, Math.max(.16, Math.min(v, 1.6)), .75 - 1.05 * alto]) : norm([u * 1.2, v, .8]);
     if (k.apaga) apagar(m, k.apaga, deDia, clima);
-    return { m, k, E, hora, clima, deDia, sol: [sx, sy], luna, dir, alt };
+    /* 4.8 a 1 contra la tinta secundaria, que es la mas debil: algo mas que el 4.5 de la norma */
+    const Lt = Momentos.lum(m.cieloTinta2.c), clara = Lt > .4, tope = clara ? [(Lt + .05) / 4.8 - .05, 1] : [4.8 * (Lt + .05) - .05, 0];
+    return { tope, texto: cajaTexto() || E.texto, m, k, E, hora, clima, deDia, sol: [sx, sy], luna, dir, alt };
   }
   function apagar(m, f, deDia, clima) {
     const S = (clima === "caido" ? TORMENTA : NUBLADO)[deDia ? "dia" : "noche"], t = clima === "caido" ? 1 : .86; const mz = (a, b) => ({ c: Momentos.mezclaLin(a.c, L(b), t) });
@@ -302,7 +318,7 @@ void main(){
     if (!T.nub || T.nub.w !== w || T.nub.h !== h) { T.nub = textura(w, h, gl.RGBA16F, T.nub); T.nubR = textura(w, h, gl.RGBA16F, T.nubR); gl.bindFramebuffer(gl.FRAMEBUFFER, T.nub.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, T.nubR.t, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); }
     const cr = k.crece || 1, cp = k.capa || [1.5, 5.2, 4]; const torres = E.torres.map(([a, d, r, al]) => [a / 1.6 * d, d, r * cr, Math.min(1, al * (1 + (cr - 1) * .6))]);
     const v = { uBase: vol.base, uDet: vol.det, uCam: K.nubes, uAlto: K.alto, uSol: S.dir, uLuz: fz(m.luz), uAmbA: fz(m.ambA), uAmbB: fz(m.ambB), uBruma: col(m.bruma),
-      uCapa: [cp[0], cp[1], k.cobertura, cp[2]], uOpt: [k.sigma, .5, .16, 38], uViento: [semilla * 7.31, 0, semilla * 3.77], uClaro: E.claro, uAbre: k.claro || .96, uTorre: torres.flat(), uRayoP: [(E.ancla + 190 * (W > 700 ? 1 : .6) - W / 2) / E.U / 1.6 * 13, 2.5, 13] };
+      uCapa: [cp[0], cp[1], k.cobertura, cp[2]], uOpt: [k.sigma, .5, .16, 38], uViento: [semilla * 7.31, 0, semilla * 3.77], uClaro: E.claro, uAbre: k.claro ?? .96, uTorre: torres.flat(), uRayoP: [(E.ancla + 190 * (W > 700 ? 1 : .6) - W / 2) / E.U / 1.6 * 13, 2.5, 13] };
     for (let i = 0; i < muestras; i++) for (let f = 0; f < franjas; f++) {
       hacia(T.nub); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, Math.floor(h * f / franjas), w, Math.ceil(h / franjas) + 1); gl.enable(gl.BLEND); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); gl.blendColor(0, 0, 0, 1 / (i + 1));
       usar(P.nubes, { ...v, uJit: i }); tri(); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); yield;
@@ -323,7 +339,7 @@ void main(){
     const { m, k, E } = S, W = vista.w, H = vista.h; T.esc = textura(Math.round(W * dpr), Math.round(H * dpr), gl.SRGB8_ALPHA8, T.esc); hacia(T.esc);
     const lunaB = S.luna[0] ? m.disco[1] : 1;
     usar(P.escena, { uNub: T.nub.t, uNubR: T.nubR.t, uCiudad: T.ciudad.t, uRayoT: T.rayo && bolt ? T.rayo : T.nada, uBase: vol.base, uVista: [W, H], uCam: camara(E, W, H).px, uDpr: dpr, uEstrellas: m.estrellas, uLluvia: k.lluvia, uRayo: bolt ? Math.max(rayo, 1.15) : rayo, uBolt: bolt, uNiebla: k.niebla || 0, uAncla: E.ancla, uBanda: S.banda, uG: m.g.flatMap(col), uGe: m.e, uSolPx: S.sol, uHalo: fz(m.halo), uHalo2: fz(m.halo2),
-      uDisco: [k.disco ? m.radio * (vista.w < 700 ? .72 : 1) * (S.deDia && !m.disco[1] ? 0 : 1) : -9, ...mul(m.disco[0].c, S.deDia ? m.disco[1] : 1)], uLuna: [S.luna[0], S.luna[1], lunaB], uTexto: E.texto, uEstira: W < 700 ? 1.5 : 1, uCumbre: Math.max(.83, E.horizonte / E.U * .97), uMonte: m.montes.flatMap(col), uBruma: col(m.bruma), uRoce: fz(m.roce), uCorre: [corre, 0] }); tri();
+      uDisco: [k.disco ? m.radio * (vista.w < 700 ? .72 : 1) * (S.deDia && !m.disco[1] ? 0 : 1) : -9, ...mul(m.disco[0].c, S.deDia ? m.disco[1] : 1)], uLuna: [S.luna[0], S.luna[1], lunaB], uTexto: S.texto, uTope: S.tope, uEstira: W < 700 ? 1.5 : 1, uCumbre: Math.max(.83, E.horizonte / E.U * .97), uMonte: m.montes.flatMap(col), uBruma: col(m.bruma), uRoce: fz(m.roce), uCorre: [corre, 0] }); tri();
     /* tres nitideces: la que se dobla en el canto, la intermedia y la de la cara */
     const cad = [[T.esc, "m1", 2, .9], ["m1", "b1", 4, 1.35], ["b1", "b2", 8, 1.5]];
     for (const [de, a, div, s] of cad) { const o = typeof de === "string" ? T[de] : de, w = Math.max(8, Math.round(W / div)), h = Math.max(8, Math.round(H / div)); T[a + "x"] = textura(w, h, gl.SRGB8_ALPHA8, T[a + "x"]); T[a] = textura(w, h, gl.SRGB8_ALPHA8, T[a]); hacia(T[a + "x"]); usar(P.gauss, { uT: o.t, uPaso: [1 / w, 0], uS: s }); tri(); hacia(T[a]); usar(P.gauss, { uT: T[a + "x"].t, uPaso: [0, 1 / h], uS: s }); tri(); }
@@ -334,7 +350,8 @@ void main(){
   function asegurarTaller(w, h) { if (taller.width < w || taller.height < h) { taller.width = Math.max(taller.width, w); taller.height = Math.max(taller.height, h); } }
 
   /* ============ 5. LAS PIEZAS ============ */
-  const GROSORES = { bloque: { canto: 25, grosor: 30, fondo: 14 }, placa: { canto: 16, grosor: 17, fondo: 8 }, lamina: { canto: 10, grosor: 10, fondo: 5 } };
+  /* En el celular el canto es mas angosto, para que no pase por debajo de los titulos. */
+  const GROSORES = { bloque: { canto: 25, grosor: 30, fondo: 14 }, angosto: { canto: 13, grosor: 17, fondo: 10 }, placa: { canto: 16, grosor: 17, fondo: 8 }, lamina: { canto: 10, grosor: 10, fondo: 5 } };
   function objeto(el) { /* lo que flota detras de una pieza: disco, agente, mascota */
     if (objetos.has(el)) return objetos.get(el); if (el.hidden || el.tagName === "IMG" && !(el.complete && el.naturalWidth)) return null; const w = el.naturalWidth || el.width, h = el.naturalHeight || el.height; if (!w || !h) return null;
     const M = .16, W = Math.min(720, Math.round(w * (1 + 2 * M))), H = Math.round(W * h / w); const t = subir(el, gl.SRGB8_ALPHA8); const n = textura(W, H, gl.SRGB8_ALPHA8); hacia(n); usar(P.premul, { uT: t, uM: [M / (1 + 2 * M), M / (1 + 2 * M), 1 / (1 + 2 * M), 1 / (1 + 2 * M)] }); tri(); gl.deleteTexture(t);
@@ -343,7 +360,7 @@ void main(){
   }
   function pintarVidrio(z) {
     if (!listo || !escena) return; const r = z.el.getBoundingClientRect(); if (!r.width || r.bottom < -30 || r.top > innerHeight + 30) { z.pendiente = true; return; }
-    const w = z.el.offsetWidth, h = z.el.offsetHeight, esc = moviendo && nivel === 1 ? 1 : 2, W = Math.round(w * esc), H = Math.round(h * esc); const m = escena.m, g = GROSORES[z.tipo], cv = z.lente;
+    const w = z.el.offsetWidth, h = z.el.offsetHeight, esc = moviendo && nivel === 1 ? 1 : 2, W = Math.round(w * esc), H = Math.round(h * esc); const m = escena.m, g = GROSORES[vista.w < 1200 ? "angosto" : z.tipo], cv = z.lente;
     let oR = [0, 0, 0, 0], ob = null; if (z.objeto) { ob = objeto(z.objeto); if (ob) { const x = z.objeto.offsetLeft, y = z.objeto.offsetTop, a = z.objeto.offsetWidth, b = z.objeto.offsetHeight; oR = [x - a * ob.M, y - b * ob.M, a * (1 + 2 * ob.M), b * (1 + 2 * ob.M)]; } }
     const el = z.el; asegurarTaller(W, H); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.BLEND);
     usar(P.vidrio, { uEsc: T.esc.t, uB1: T.b1.t, uB2: T.b2.t, uObj: ob ? ob.n.t : T.nada, uObjB: ob ? ob.b.t : T.nada, uTam: [w, h], uVista: [vista.w, vista.h], uPos: [r.left, r.top], uLuzPx: luzPara(escena), uEscala: esc, uForma: [z.radio, g.canto, g.grosor, g.fondo], uLampo: fz(m.lampo), uTinte: col(m.tinte[0]), uVelo: col(m.velo[0]), uCantoC: col(m.canto), uTono: [m.tinte[1], m.velo[1], m.tope, m.claro ? 1 : 0], uObjR: oR, uObjF: (z.objeto && z.objeto.dataset.funde || ".3,.8").split(",").map(Number), uObjL: Math.pow(m.objeto[0], 2.2), uAlza: z.alza || 0, uMojado: el.dataset.clima === "caido" ? 1 : 0, uEmpa: el.dataset.clima === "aviso" ? 1 : 0, uRelam: z.relam || 0 }); tri();
@@ -369,12 +386,13 @@ void main(){
   /* La hora tambien viste la pagina: tinta, sombras y de que lado brillan los bordes. */
   function vestir(S) {
     const m = S.m, c = v => Momentos.css(v.c), e = raiz.style;
-    raiz.dataset.tono = m.claro ? "claro" : "ahumado"; raiz.dataset.momento = m.nombre; raiz.dataset.clima = S.clima;
+    raiz.dataset.tono = m.claro ? "claro" : "ahumado"; raiz.dataset.momento = m.nombre; raiz.dataset.clima = S.clima; raiz.dataset.letra = Momentos.lum(m.cieloTinta2.c) > .4 ? "clara" : "oscura";
     for (const [k, v] of [["--tinta", c(m.tinta)], ["--tinta-2", c(m.tinta2)], ["--cielo-tinta", c(m.cieloTinta)], ["--cielo-tinta-2", c(m.cieloTinta2)], ["--lampo", c(m.lampo[0])],
       ["--objeto", `brightness(${m.objeto[0]}) saturate(${m.objeto[1]})`], ["--sombra", m.sombra], ["--cenit", c(m.g[5])], ["--medio", c(m.g[2])], ["--horizonte", c(m.g[1])]]) e.setProperty(k, v);
     const l = luzPara(S), dx = l[0] - vista.w * .62, dy = l[1] - vista.h * .45, n = Math.hypot(dx, dy) || 1;
     e.setProperty("--lx", (dx / n).toFixed(3)); e.setProperty("--ly", (dy / n).toFixed(3));
     const t = document.querySelector('meta[name="theme-color"]'); if (t) t.content = c(m.g[5]);
+    raiz.dataset.cielo = S.clima === "bien" ? m.nombre : S.clima === "neblina" ? "aviso" : S.clima;
   }
   /* Pinta el cielo de una hora y un clima. Tarda uno o dos segundos repartidos en
      muchos cuadros; mientras tanto se ve el degradado (o el cielo anterior, con su
@@ -382,9 +400,17 @@ void main(){
   async function poner({ hora, clima, fecha = Date.now() }) {
     actual = { hora, clima, fecha }; const mio = ++turno;
     medir(); const S = componer(hora, clima, fecha);
-    if (!gl) { vestir(S); return; }
     if (!listo) vestir(S);
-    for (const _ of pintarNubes(S, CELULAR ? 5 : 8, CELULAR ? 10 : 6)) { await cuadro(); if (mio !== turno || !gl) return; }
+    /* Preparar WebGL detiene la pagina un momento: primero se dibuja lo que se puede tocar. */
+    if (!probado) { await cuadro(); await cuadro(); encenderUnaVez(); if (mio !== turno) return; }
+    if (!gl) { vestir(S); return; }
+    /* Si varios cuadros seguidos tardan demasiado, el equipo no puede: se deja el cielo ya pintado. */
+    let antes = 0, pesados = 0;
+    for (const _ of pintarNubes(S, CELULAR ? 5 : 8, CELULAR ? 10 : 6)) {
+      const t = await cuadro(); if (mio !== turno || !gl) return;
+      pesados = antes && t - antes > 220 && t - antes < 4000 ? pesados + 1 : 0; antes = t;
+      if (pesados > 2 && !FORZAR) { console.warn("Este equipo dibuja el cielo muy lento: se usa el ya pintado."); raiz.dataset.foto = "si"; respaldo(); return; }
+    }
     pintarCiudad(S); vestir(S); pintarEscena(S); escena = S; listo = true; raiz.dataset.motor = "gl"; pintarPiezas();
   }
   function respaldo() { gl = null; listo = false; raiz.dataset.motor = "css"; if (actual) vestir(componer(actual.hora, actual.clima, actual.fecha)); }
@@ -399,15 +425,21 @@ void main(){
   }
   function vigilar(t) { if (!moviendo) return; if (antes) { lentos = t - antes > 27 ? lentos + 1 : 0; if (lentos > 8 && nivel < 2) { nivel++; lentos = 0; } } antes = t; }
 
-  function iniciar() {
-    lienzo = document.getElementById("cielo"); ctx = lienzo.getContext("2d"); let ok = false;
+  let probado = false, perdidas = 0;
+  function encenderUnaVez() {
+    if (probado) return; probado = true; let ok = false;
     try { ok = !matchMedia("(prefers-reduced-transparency: reduce)").matches && encender(); } catch (e) { console.warn("Sin cielo en WebGL:", e.message); }
-    if (!ok) gl = null;
+    if (!ok) { gl = null; raiz.dataset.foto = "si"; }
+  }
+  function iniciar() {
+    lienzo = document.getElementById("cielo"); ctx = lienzo.getContext("2d");
     document.querySelectorAll("[data-vidrio]").forEach(registrar); addEventListener("scroll", alMover, { passive: true });
     let t; addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => { const v = vista.w, h = vista.h; medir(); if (actual && (vista.w !== v || Math.abs(vista.h - h) > 90)) poner(actual); else pedir(); }, 180); });
   }
   return {
     iniciar, poner, registrar, pedir,
+    /* Solo los colores de la hora, al instante: para el primer dibujo. */
+    vestir({ hora, clima }) { medir(); vestir(componer(hora, clima, Date.now())); },
     /* La imagen de un objeto cambio (otro agente, otro disco): se vuelve a leer. */
     renovar(el) { const v = objetos.get(el); if (v && gl) for (const x of [v.n, v.b]) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); } objetos.delete(el); pedir(); },
     get conVidrio() { return !!gl; }, get listo() { return listo || !gl; }

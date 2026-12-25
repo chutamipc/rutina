@@ -44,7 +44,7 @@ async function leerGithub(usuario, seguidos, forzar) {
   try {
     const repos = (await pedirGithub("/users/" + usuario + "/repos?per_page=100&sort=pushed")).map(limpiarRepo).filter(r => !r.copia && !r.archivado);
     /* Solo se pide el detalle de los que interesan y de los que tienen pagina: cada repo gasta 2 consultas. */
-    const detalle = repos.filter(r => seguidos.includes(r.nombre) || r.pagina).slice(0, 8);
+    const detalle = repos.filter(r => seguidos.includes(r.nombre) || r.pagina).slice(0, 6);
     await Promise.all(detalle.map(r => leerRepo(usuario, r)));
     const nuevo = { repos, cuando: ahora };
     guardarCopia(GITHUB.clave, nuevo);

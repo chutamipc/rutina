@@ -26,7 +26,7 @@ const Momentos = (() => {
       montes: ["#7a6c96", "#5a5684", "#3d4470", "#272f54"], roce: ["#ffb795", .3],
       cupula: ["#c9a2b4", "#6a6fa6", "#363f70"], muro: ["#a98598", "#4a4870"], techos: ["#4c4c78", "#333a63", "#1e2546"], ventana: "#ffc978", encendidas: .16,
       tinta: "#fff4ee", tinta2: "#e4d3e2", cieloTinta: "#fff6f0", cieloTinta2: "#ebdbea",
-      tinte: ["#a59ad0", .34], velo: ["#262447", .12], tope: .47, canto: "#ffd9c8", lampo: ["#ffd9bd", 1], sombra: "18, 16, 48",
+      tinte: ["#a59ad0", .34], velo: ["#262447", .12], tope: .45, canto: "#ffd9c8", lampo: ["#ffd9bd", 1], sombra: "18, 16, 48",
     },
     amanecer: {
       objeto: [1, 1],
@@ -81,7 +81,7 @@ const Momentos = (() => {
       montes: ["#a8506a", "#7c3d68", "#54305e", "#35224a"], roce: ["#ffc07a", .9],
       cupula: ["#ffb27c", "#7a4f86", "#3c2b5e"], muro: ["#ff9e6c", "#553056"], techos: ["#5c3260", "#41284f", "#291b3b"], ventana: "#ffd58a", encendidas: .08,
       tinta: "#fff4e8", tinta2: "#fbe6e4", cieloTinta: "#fff6ec", cieloTinta2: "#f5dfe6",
-      tinte: ["#b487b4", .30], velo: ["#4b1f63", .27], tope: .49, canto: "#ffcf9a", lampo: ["#ffd79a", 1.25], sombra: "30, 10, 40",
+      tinte: ["#b487b4", .30], velo: ["#4b1f63", .27], tope: .45, canto: "#ffcf9a", lampo: ["#ffd79a", 1.25], sombra: "30, 10, 40",
     },
     crepusculo: {
       objeto: [.86, .95],

@@ -105,31 +105,36 @@ async function leerDiamante(base, clave) {
 /* ---------- Lo que hay en cada base (con sesion) ---------- */
 
 const LECTORES = {
-  async rutina(base, uid) {
+  /* sigue(): la misma cuenta sigue dentro. Si se cerro la sesion mientras se leia, se descarta. */
+  async rutina(base, uid, sigue) {
     const raiz = "usuarios/" + uid, desde = lunesActual();
     const [principal, sesiones, fotos, semana, ultima] = await Promise.all([leerDocumento(base, raiz + "/datos/principal"), contar(base, raiz + "/registros"), contar(base, raiz + "/fotos"),
       leerDesde(base, raiz + "/registros", "fecha", desde), leerColeccion(base, raiz + "/registros", { cuantos: 1, orden: "fecha desc" })]);
+    if (!sigue()) return;
     const p = principal ? principal.datos : {}, n = x => Object.keys(x || {}).length, u = ultima.docs[0];
     estado.bases.rutina = {
       cajones: [["sesiones", sesiones, "sesión", "sesiones"], ["peso", n(p.pesos), "peso", "pesos"], ["dias", n(p.diario), "día", "días"], ["fotos", fotos, "foto", "fotos"]],
       cambiado: [principal && principal.cambiado, u && u.cambiado].filter(Boolean).sort().pop() || null
     };
-    estado.rutina = await calcularRutina(semana.map(d => d.datos), desde) || estado.rutina;
+    const r = await calcularRutina(semana.map(d => d.datos), desde); if (r && sigue()) estado.rutina = r;
   },
-  async diamante(base) {
+  async diamante(base, uid, sigue) {
     const [meta, latido] = await Promise.all([leerDiamante(base, "meta"), leerDocumento(base, "diamante/latido")]);
+    if (!sigue()) return;
     if (latido) estado.raspberry = { revisado: latido.datos.revisado, estado: latido.datos.estado };
     if (!meta) { estado.bases.diamante = { cajones: [], cambiado: null }; return; }
     const m = meta.datos, copia = leerCopia("diamante2:partidas"), igual = copia && m.huellas && copia.h === m.huellas.partidas;
     const partidas = igual ? copia.d : (await leerDiamante(base, "partidas") || {}).datos;
+    if (!sigue()) return;
     estado.diamante = resumirDiamante(m, partidas) || estado.diamante;
     estado.bases.diamante = { cajones: [["partidas", m.partidas_total || 0, "partida", "partidas"]].concat(m.rango ? [["rango", m.rango.rr, "RR", "RR"]] : []), cambiado: meta.cambiado };
   }
 };
 async function leerBase(id) {
   const x = sesionDe(id);
-  if (!x.usuario) { delete estado.bases[id]; if (id === "diamante") estado.raspberry = null; return; }
-  try { await LECTORES[id](baseDe(id), x.usuario.uid); }
+  if (!x.usuario) return;
+  const quien = x.usuario;
+  try { await LECTORES[id](baseDe(id), quien.uid, () => sesionDe(id).usuario === quien); }
   catch (e) { estado.bases[id] = Object.assign({}, estado.bases[id], { error: e.codigo || "peticion" }); }
 }
 const ERRORES = {
@@ -149,9 +154,11 @@ function parteDelTiempo(e, ahora) {
   const min = e.raspberry && e.raspberry.revisado ? Math.max(0, (ahora - new Date(e.raspberry.revisado)) / 60000) : null, callada = min !== null && min > RASPBERRY.aviso, sinDatos = !callada && e.raspberry && e.raspberry.estado && e.raspberry.estado !== "ok";
   const falla = (e.github && !e.github.copia && e.github.repos || []).find(r => r.publicacion && r.publicacion.estado === "fallo"), servicio = ["github", "firebase"].find(s => e.servicios[s] && !e.servicios[s].ok);
   const cuantas = (n, una, varias) => n === 1 ? una : varias;
+  /* Si no contesta nada de nada, ni GitHub ni Firebase, lo que falla es la red de aqui. */
+  const sinRed = !e.enLinea || caidas.length === apps.length && caidas.every(a => !e.paginas[a.id].codigo) && mudas.length === bases.length;
 
   const revisa = [];
-  if (!e.enLinea) revisa.push({ icono: "i-alto", largo: "Sin conexión en este equipo", corto: "sin red", mal: true });
+  if (sinRed) revisa.push({ icono: "i-alto", largo: "Sin conexión en este equipo", corto: "sin red", mal: true });
   else {
     if (listas) revisa.push(caidas.length ? { icono: "i-alto", largo: caidas.map(a => a.nombre).join(" y ") + cuantas(caidas.length, " no responde", " no responden"), corto: plural(caidas.length, "caída", "caídas"), mal: true }
       : { icono: "i-pagina", largo: "Las " + apps.length + " páginas responden", corto: apps.length + " bien" });
@@ -164,7 +171,7 @@ function parteDelTiempo(e, ahora) {
   }
   const probar = { icono: "i-repetir", texto: "Probar de nuevo", accion: "revisar" }, dia = (clima, titulo, detalle, remedios, pieza) => ({ clima, titulo, detalle, remedios: remedios || [], pieza: pieza || null, revisa });
 
-  if (!e.enLinea) return dia("neblina", "Sin internet", "Ves lo último que se guardó en este equipo. Los accesos vuelven a funcionar cuando haya conexión.");
+  if (sinRed) return dia("neblina", "Sin internet", "Ves lo último que se guardó en este equipo. Los accesos vuelven a funcionar cuando haya conexión.");
   if (abiertas.length) return dia("caido", "Base de datos abierta", "Cualquiera en internet puede leer la de " + abiertas.map(b => b.nombre).join(" y la de ") + ". Cierra las reglas ahora.",
     [{ icono: "i-reglas", texto: "Ver las reglas", url: FIREBASE + abiertas[0].proyecto + "/firestore/rules" }, probar], abiertas[0].id);
   if (caidas.length) {

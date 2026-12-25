@@ -39,11 +39,17 @@ function armarTablero() {
 
 /* ---------- Mi rutina ---------- */
 
+/* Mientras no hay datos de la app: que es, y como verlos. */
+function sinDatos(id, que, tuyo) {
+  const x = sesionDe(id), leyendo = x.estado === "dentro" && !(estado.bases[id] || {}).error;
+  return [h("p", { class: "vivo" }, que), h("p", { class: "nota" }, x.estado === "cargando" ? "Buscando tu sesión…" : leyendo ? "Leyendo " + tuyo + "…" : x.estado === "dentro" ? explicarError(estado.bases[id].error) : "Entra para ver aquí " + tuyo + "."),
+    x.estado === "fuera" ? h("button", { class: "boton", type: "button", onclick: ev => entrarEn(id, ev.currentTarget) }, icono("i-llave"), "Entrar con Google", lector(" en " + baseDe(id).nombre)) : null];
+}
 const COLOR_DISCO = { pierna: "#e5484d", torso: "#3e7bfa", brazos: "#b88a12", neutro: "#76808d" };
 function pintarRutina() {
   const r = estado.rutina, caja = $("#vivo-rutina"), disco = $(".disco");
   if (!r || !r.hay) {
-    poner(caja, h("p", { class: "vivo" }, "Entrenamiento, dieta y progreso"), h("p", { class: "nota" }, "Entra con Google en Bases de datos para ver aquí tu semana."));
+    poner(caja, sinDatos("rutina", "Entrenamiento, dieta y progreso", "tu semana"));
     disco.hidden = true; return;
   }
   const t = r.hoy, titulo = t.estado === "hecha" ? t.nombre + ", hecha hoy" : t.estado === "descanso" ? "Hoy descansas" : t.estado === "completa" ? "Semana completa" : t.estado === "a-medias" ? t.nombre + ", a medias" : "Hoy toca " + t.nombre;
@@ -82,7 +88,7 @@ const IMAGENES_DIAMANTE = "/diamante-plus/img/";
 function pintarDiamante() {
   const d = estado.diamante, caja = $("#vivo-diamante"), img = $(".agente");
   if (!d) {
-    poner(caja, h("p", { class: "vivo" }, "Tus partidas de Valorant, analizadas"), h("p", { class: "nota" }, "Entra con Google en Bases de datos para ver aquí tu rango."));
+    poner(caja, sinDatos("diamante", "Tus partidas de Valorant, analizadas", "tu rango"));
     img.hidden = true; return;
   }
   const r = d.rango, u = d.ultima, escudo = r ? h("img", { src: IMAGENES_DIAMANTE + "rangos/" + r.imagen + ".webp", width: 128, height: 128, alt: "" }) : null;
@@ -161,10 +167,14 @@ function pintarPropios() {
 /* ---------- La cabecera: el parte del tiempo ---------- */
 
 function pintarParte(p) {
-  $("#estado").textContent = p.titulo;
+  $("#estado").textContent = p.titulo; document.title = p.clima === "caido" ? p.titulo : "Mis nubes";
   $("#detalle").hidden = !p.detalle; $("#detalle").textContent = p.detalle || "";
   poner($("#revisiones"), p.revisa.map(x => h("li", { class: x.mal ? "mal" : null }, icono(x.icono), h("span", { class: "largo" }, x.largo), h("span", { class: "corto", "aria-hidden": "true" }, x.corto))));
   $("#remedios").hidden = !p.remedios.length;
   poner($("#remedios"), p.remedios.map(x => x.url ? h("a", Object.assign({ class: "boton" }, fuera(x.url)), icono(x.icono), x.texto) : h("button", { class: "boton", type: "button", onclick: ev => { ev.currentTarget.disabled = true; actualizar(true); } }, icono(x.icono), x.texto)));
-  for (const a of ACCESOS.apps) { const el = $("#app-" + a.id); if (p.pieza === a.id && p.clima !== "bien") el.dataset.clima = p.clima; else delete el.dataset.clima; }
+  /* Llueve solo sobre la pieza que fallo. */
+  for (const a of ACCESOS.apps) {
+    const el = $("#app-" + a.id), va = p.pieza === a.id && p.clima !== "bien" ? p.clima : undefined;
+    if (el.dataset.clima !== va) { if (va) el.dataset.clima = va; else delete el.dataset.clima; Cielo.pedir(); }
+  }
 }
